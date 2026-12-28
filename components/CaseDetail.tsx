@@ -1,14 +1,15 @@
 'use client';
 
-import { niceDate } from '@/lib/format';
+import { niceDate, promiseWhen, today } from '@/lib/format';
 import { statementLink } from '@/lib/share';
 import type { Case, Payment } from '@/lib/types';
 import { HeroAmount, Icon, Meter, Money } from './ui';
 
-export function CaseDetail({ item: c, onAddPayment, onEditPayment }: {
+export function CaseDetail({ item: c, onAddPayment, onEditPayment, onPromise }: {
   item: Case;
   onAddPayment: () => void;
   onEditPayment: (p: Payment) => void;
+  onPromise: () => void;
 }) {
   return (
     <>
@@ -26,6 +27,25 @@ export function CaseDetail({ item: c, onAddPayment, onEditPayment }: {
           <Icon name="chat" size={20} />WhatsApp
         </a>
       </div>
+      {c.pending > 0 && (
+        <section className="block">
+          <ul className="rows">
+            <li>
+              <button onClick={onPromise}>
+                <span>
+                  <b>Promised payment date</b>
+                  <small>{c.promised ? niceDate(c.promised) : 'Not set'}</small>
+                </span>
+                {c.promised ? (
+                  <span className={c.promised < today() ? 'warn' : 'when'}>{promiseWhen(c.promised, today())}</span>
+                ) : (
+                  <span className="when">Set date</span>
+                )}
+              </button>
+            </li>
+          </ul>
+        </section>
+      )}
       {c.description && (
         <section className="block">
           <h2>Description</h2>

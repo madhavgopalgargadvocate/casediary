@@ -29,6 +29,8 @@ function date(v: unknown) {
   return v;
 }
 
+const dateOrNone = (v: unknown) => (v === null ? null : date(v));
+
 function whole(v: unknown) {
   if (!Number.isInteger(v)) throw new Invalid('That entry was not found.');
   return v as number;
@@ -91,7 +93,7 @@ export async function saveCase(input: CaseInput) {
   });
 }
 
-type PaymentInput = { id?: number; key: string; caseId: number; amount: number; date: string; note: string };
+type PaymentInput = { id?: number; key: string; caseId: number; amount: number; date: string; note: string; /** Next promised day. Used only for a new payment. */ promised: string | null };
 
 export async function savePayment(input: PaymentInput) {
   return run(async () => {
@@ -107,13 +109,30 @@ export async function savePayment(input: PaymentInput) {
       );
     return found(
       await query(
-        `insert into payments (amount, paid_on, note, client_key, case_id)
-         select $1::numeric,$2::date,$3::text,$4::uuid,id from cases where id=$5 and deleted_at is null
-         on conflict (client_key) do update set client_key=excluded.client_key returning id`,
-        [...values, key(input.key), whole(input.caseId)],
+        // One statement, so the payment and the next promised day are saved together or not at all.
+        `with paid as (
+           insert into payments (amount, paid_on, note, client_key, case_id)
+           select $1::numeric,$2::date,$3::text,$4::uuid,id from cases where id=$5 and deleted_at is null
+           on conflict (client_key) do update set client_key=excluded.client_key returning id, case_id
+         )
+         update cases set promised_on=$6::date, updated_at=now() from paid
+         where cases.id=paid.case_id returning paid.id`,
+        [...values, key(input.key), whole(input.caseId), dateOrNone(input.promised)],
       ),
     );
   });
+}
+
+export async function savePromise(caseId: number, promised: string | null) {
+  return run(async () =>
+    found(
+      await query(
+        `update cases set promised_on=$1::date, updated_at=now()
+         where id=$2 and deleted_at is null returning id`,
+        [dateOrNone(promised), whole(caseId)],
+      ),
+    ),
+  );
 }
 
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */

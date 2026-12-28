@@ -7,6 +7,8 @@ export type Case = {
   date: string;
   total: number;
   description: string;
+  /** The day the next payment is promised, or null */
+  promised: string | null;
   payments: Payment[];
   received: number;
   pending: number;

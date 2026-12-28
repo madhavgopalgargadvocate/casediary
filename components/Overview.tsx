@@ -2,7 +2,7 @@
 
 import { useContext, useState } from 'react';
 import { logout } from '@/app/actions';
-import { daysBetween, inWords, lastMonths, monthName, niceDate, rupees, shortRupees, today } from '@/lib/format';
+import { addDays, daysBetween, inWords, lastMonths, monthName, niceDate, promiseWhen, rupees, shortRupees, today } from '@/lib/format';
 import { reminderLink } from '@/lib/share';
 import type { Case } from '@/lib/types';
 import { HeroAmount, HideAmounts, Icon, Meter, Money } from './ui';
@@ -14,6 +14,29 @@ function waitingText(c: Case, now: string) {
   const n = daysBetween(last ?? c.date, now);
   if (last) return n <= 0 ? 'Last payment today' : `${days(n)} since last payment`;
   return n <= 0 ? 'No payment yet, added today' : `No payment in ${days(n)}`;
+}
+
+function CaseRows({ cases, owner, onOpen, line }: {
+  cases: Case[];
+  owner: string;
+  onOpen: (id: number) => void;
+  line: (c: Case) => React.ReactNode;
+}) {
+  return (
+    <ul className="rows split">
+      {cases.map((c) => (
+        <li key={c.id}>
+          <button onClick={() => onOpen(c.id)}>
+            <span><b>{c.name}</b>{line(c)}<Money value={c.pending} /></span>
+          </button>
+          <a className="chip" href={reminderLink(c, owner)} target="_blank" rel="noreferrer"
+            aria-label={`Remind about ${c.name} on WhatsApp`}>
+            <Icon name="chat" size={18} />Remind
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: string; onOpen: (id: number) => void }) {
@@ -38,7 +61,14 @@ export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: strin
   const change = byMonth[5] - byMonth[4];
   const lastMonth = monthName(months[4]);
 
-  const waiting = [...open]
+  // Each pending case appears once: late, promised soon, or waiting.
+  const weekEnd = addDays(now, 7);
+  const promised = open.filter((c) => c.promised && c.promised <= weekEnd)
+    .sort((a, b) => a.promised!.localeCompare(b.promised!));
+  const late = promised.filter((c) => c.promised! < now);
+  const soon = promised.filter((c) => c.promised! >= now);
+
+  const waiting = open.filter((c) => !promised.includes(c))
     .sort((a, b) => (a.payments[0]?.date ?? a.date).localeCompare(b.payments[0]?.date ?? b.date))
     .slice(0, 5);
 
@@ -54,6 +84,21 @@ export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: strin
         <Meter received={received} total={total} />
         <p className="soft"><Money value={received} /> received of <Money value={total} /></p>
       </section>
+
+      {late.length > 0 && (
+        <section className="block">
+          <h2>Promised but late</h2>
+          <CaseRows cases={late} owner={owner} onOpen={onOpen}
+            line={(c) => <small><span className="warn">{promiseWhen(c.promised!, now)}</span> · {niceDate(c.promised!)}</small>} />
+        </section>
+      )}
+      {soon.length > 0 && (
+        <section className="block">
+          <h2>Promised in the next 7 days</h2>
+          <CaseRows cases={soon} owner={owner} onOpen={onOpen}
+            line={(c) => <small>{promiseWhen(c.promised!, now)} · {niceDate(c.promised!)}</small>} />
+        </section>
+      )}
 
       <section className="block">
         <h2>Received this month</h2>
@@ -80,21 +125,10 @@ export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: strin
       <section className="block">
         <h2>Waiting longest</h2>
         {waiting.length ? (
-          <ul className="rows split">
-            {waiting.map((c) => (
-              <li key={c.id}>
-                <button onClick={() => onOpen(c.id)}>
-                  <span><b>{c.name}</b><small>{waitingText(c, now)}</small><Money value={c.pending} /></span>
-                </button>
-                <a className="chip" href={reminderLink(c, owner)} target="_blank" rel="noreferrer"
-                  aria-label={`Remind about ${c.name} on WhatsApp`}>
-                  <Icon name="chat" size={18} />Remind
-                </a>
-              </li>
-            ))}
-          </ul>
+          <CaseRows cases={waiting} owner={owner} onOpen={onOpen}
+            line={(c) => <small>{waitingText(c, now)}{c.promised && ` · Promised ${niceDate(c.promised)}`}</small>} />
         ) : (
-          <p className="nothing">{cases.length ? 'Nothing is pending.' : 'Cases you add will show here.'}</p>
+          <p className="nothing">{!cases.length ? 'Cases you add will show here.' : open.length ? 'All pending cases are promised above.' : 'Nothing is pending.'}</p>
         )}
       </section>
 

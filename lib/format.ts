@@ -33,6 +33,13 @@ export function lastMonths(day: string, n: number) {
   );
 }
 
+/** How a promised day reads today: "5 days late", "Today", "Tomorrow", "In 4 days" */
+export function promiseWhen(day: string, now: string) {
+  const n = daysBetween(now, day);
+  if (n < 0) return n === -1 ? '1 day late' : `${-n} days late`;
+  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
+}
+
 /** 1250000 -> "₹12,50,000" */
 export const rupees = (n: number) =>
   '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });

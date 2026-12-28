@@ -95,13 +95,14 @@ try {
   check('serial number is next', (await body()).includes('No. 8 ·'));
 
   // Payments
+  const paymentRows = () => page.$$eval('.block', (l) => l.find((e) => e.querySelector('h2')?.innerText === 'Payments received').querySelectorAll('li').length);
   await tap('Add payment');
   await type('Amount received', '500000');
   await type('Description (optional)', 'UPI');
   await shot('4-payment');
   await page.$eval('dialog form', (f) => { f.requestSubmit(); f.requestSubmit(); });
   await sees('Payment saved');
-  check('double tap saves once', (await page.$$('.rows li')).length === 1);
+  check('double tap saves once', (await paymentRows()) === 1);
   check('pending goes down', (await total()) === '₹7,50,000', await total());
   await shot('5-case');
   check('case fits the screen', await fits());
@@ -144,7 +145,43 @@ try {
   await page.setOfflineMode(false);
   await tap('Save', 'dialog');
   await sees('Payment saved');
-  check('offline keeps the entry, retry saves it once', told && kept === '7,000' && (await page.$$('.rows li')).length === 2);
+  check('offline keeps the entry, retry saves it once', told && kept === '7,000' && (await paymentRows()) === 2);
+
+  // Promised payment date
+  const until = (days) => {
+    const d = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const setDate = (label, day) => field(label).then((h) => h.evaluate((e, day) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day);
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  }, day));
+  const promiseRow = () => page.$$eval('.rows button', (l) => l.find((e) => e.innerText.includes('Promised payment date'))?.innerText);
+  await tap('Promised payment date', 'main');
+  await setDate('Payment promised on', until(-3));
+  await tap('Save', 'dialog');
+  check('past promise refused', await sees('Choose today or a later date.'));
+  await tap('7 days', 'dialog');
+  await shot('12-promise');
+  await tap('Save', 'dialog');
+  await sees('Promised date saved');
+  check('promise saved', (await promiseRow()).includes('In 7 days'), await promiseRow());
+  await tap('Add payment');
+  await type('Amount received', '1000');
+  const carried = await (await field('Next payment promised on (optional)')).evaluate((e) => e.value);
+  await shot('13-payment-next');
+  await tap('Clear date', 'dialog');
+  await tap('Save', 'dialog');
+  await sees('Not set');
+  check('payment keeps a later promise until cleared', carried === until(7) && (await promiseRow()).includes('Not set'), carried);
+  await tap('Add payment');
+  await type('Amount received', '1000');
+  await tap('Tomorrow', 'dialog');
+  await tap('Save', 'dialog');
+  await page.waitForFunction(() => !document.querySelector('dialog'));
+  check('payment sets the next promise', (await promiseRow()).includes('Tomorrow'), await promiseRow());
+  await shot('14-case-promise');
 
   // Navigation and search
   await page.goBack();
@@ -160,11 +197,19 @@ try {
   await sees('Still to receive');
   await shot('6-overview');
   check('overview fits the screen', await fits());
+  const block = (title) => page.$$eval('.block', (l, title) => l.find((e) => e.querySelector('h2')?.innerText === title)?.innerText ?? '', title);
+  const [lateText, soonText, waitText] = [await block('Promised but late'), await block('Promised in the next 7 days'), await block('Waiting longest')];
+  check('late promises listed', lateText.includes('Khan') && lateText.includes('5 days late') && !lateText.includes('Rao'), lateText);
+  check('coming promises listed, soonest first', soonText.indexOf('Test & Sons') > 0 && soonText.indexOf('Test & Sons') < soonText.indexOf('Rao') && !soonText.includes('Mehta'), soonText);
+  check('no case listed twice', !waitText.includes('Khan') && !waitText.includes('Rao') && waitText.includes('Mehta'), waitText);
+  const remind = decodeURIComponent(await page.$eval('a[aria-label*="Khan"]', (a) => a.href));
+  check('reminder mentions the promised date', remind.includes('Promised date: '));
   const csv = await page.evaluate(() => fetch('/api/export').then((r) => r.text()));
   const lines = csv.trim().split('\r\n').slice(1).map((l) => l.match(/"(?:[^"]|"")*"|[^,]+/g));
   const pendingSum = lines.reduce((s, l) => s + (l[5] === '""' ? 0 : Number(l[5])), 0);
   const shown = Number((await total()).replace(/[₹,]/g, ''));
   check('overview total equals the export', shown === pendingSum && shown > 0, `${shown} vs ${pendingSum}`);
+  check('export has promised dates', csv.includes(`"${until(1)}"`) && lines.every((l) => l.length === 11));
   check('export blocks formulas', csv.includes(`"'=1+1 note"`));
   await page.evaluate(() => scrollTo(0, 620));
   await shot('7-overview-lower');

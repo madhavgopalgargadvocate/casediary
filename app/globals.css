@@ -175,6 +175,7 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
   margin: calc(var(--safe-top) + 12px) auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0;
   background: var(--page); color: var(--ink); overflow-y: auto; overscroll-behavior: contain;
 }
+.sheet:focus { outline: none; }
 .sheet::backdrop { background: rgb(20 8 11 / .55); }
 .sheet header {
   position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
@@ -203,6 +204,11 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
 .hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 24px; padding-top: 6px; }
 .words { color: var(--soft); font-size: 15px; }
 .warn { color: var(--warn); font-size: 15px; font-weight: 600; }
+small.warn, small .warn { font-size: 14px; }
+.when { color: var(--accent); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip[aria-pressed='true'] { background: #8a1a33; color: #fff; }
+.chip.plain { background: none; padding: 0 8px; }
 .delete { min-height: 50px; text-align: center; font-weight: 600; color: var(--accent); }
 
 .empty { padding: 72px 32px; display: grid; justify-items: center; gap: 10px; text-align: center; }

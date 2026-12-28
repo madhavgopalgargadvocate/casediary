@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { saveCase, savePayment } from '@/app/actions';
-import { groupDigits, parseAmount, rupees, today } from '@/lib/format';
+import { saveCase, savePayment, savePromise } from '@/app/actions';
+import { addDays, groupDigits, parseAmount, rupees, today } from '@/lib/format';
 import type { Case, Payment, Result } from '@/lib/types';
 import { AmountField, Field, Sheet } from './ui';
 
@@ -20,6 +20,42 @@ type Common = {
   send: (change: () => Promise<Result>, done: (id?: number) => void) => Promise<string | null>;
   onDelete: () => void;
 };
+
+/** A future day, with one-tap choices for use during a phone call. */
+function PromiseField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
+  const choices: [string, number][] = [['Tomorrow', 1], ['7 days', 7], ['15 days', 15], ['30 days', 30]];
+  return (
+    <Field label={label} hint={
+      <span className="chips">
+        {choices.map(([text, n]) => {
+          const day = addDays(today(), n);
+          return (
+            <button key={n} type="button" className="chip" aria-pressed={value === day} onClick={() => onChange(day)}>{text}</button>
+          );
+        })}
+        {value && <button type="button" className="chip plain" onClick={() => onChange('')}>Clear date</button>}
+      </span>
+    }>
+      <input type="date" value={value} min={today()} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+}
+
+export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & { of: Case; onSaved: () => void }) {
+  const [day, setDay] = useState(of.promised ?? '');
+
+  async function save() {
+    if (day && day !== of.promised && day < today()) return 'Choose today or a later date.';
+    return p.send(() => savePromise(of.id, day || null), onSaved);
+  }
+
+  return (
+    <Sheet title="Promised date" onClose={p.onClose} onSave={save}>
+      <p className="sheet-context">{of.name}</p>
+      <PromiseField label="Payment promised on" value={day} onChange={setDay} />
+    </Sheet>
+  );
+}
 
 export function CaseSheet({ item, onSaved, ...p }: Common & { item?: Case; onSaved: (id?: number) => void }) {
   const [key] = useState(newKey);
@@ -58,17 +94,21 @@ export function PaymentSheet({ of, item, onSaved, ...p }: Common & { of: Case; i
   const [amount, setAmount] = useState(item ? groupDigits(String(item.amount)) : '');
   const [date, setDate] = useState(item?.date ?? today());
   const [note, setNote] = useState(item?.note ?? '');
+  // A day that has come is taken as kept by this payment. A later one stays.
+  const [next, setNext] = useState(of.promised && of.promised > today() ? of.promised : '');
 
   // What was still due before this payment
   const due = Math.max(0, Math.round((of.total - of.received + (item?.amount ?? 0)) * 100) / 100);
   const typed = parseAmount(amount) || 0;
+  const asksNext = !item && due - typed > 0;
   const extra = Math.round((typed - due) * 100) / 100;
 
   async function save() {
     if (!(typed > 0)) return 'Enter the amount received.';
     if (!date) return 'Choose a date.';
     if (date > today()) return 'This date is in the future.';
-    return p.send(() => savePayment({ id: item?.id, key, caseId: of.id, amount: typed, date, note }), onSaved);
+    if (asksNext && next && next < today()) return 'The next promised date has already passed.';
+    return p.send(() => savePayment({ id: item?.id, key, caseId: of.id, amount: typed, date, note, promised: (asksNext && next) || null }), onSaved);
   }
 
   return (
@@ -89,6 +129,7 @@ export function PaymentSheet({ of, item, onSaved, ...p }: Common & { of: Case; i
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} autoComplete="off"
           placeholder="Cash, UPI, cheque number" enterKeyHint="done" />
       </Field>
+      {asksNext && <PromiseField label="Next payment promised on (optional)" value={next} onChange={setNext} />}
       {item && <button type="button" className="delete" onClick={p.onDelete}>Delete payment</button>}
     </Sheet>
   );

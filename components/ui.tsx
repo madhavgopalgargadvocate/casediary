@@ -67,6 +67,8 @@ export function Sheet(props: {
 
   useEffect(() => {
     ref.current?.showModal();
+    // Without a field to type in, the browser would highlight Cancel.
+    if (document.activeElement?.tagName === 'BUTTON') ref.current?.focus();
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -83,7 +85,7 @@ export function Sheet(props: {
   }
 
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby="sheet-title"
+    <dialog ref={ref} className="sheet" tabIndex={-1} aria-labelledby="sheet-title"
       onCancel={(e) => { e.preventDefault(); if (!saving.current) props.onClose(); }}>
       <form onSubmit={submit} onInput={() => setError('')} noValidate>
         <header>

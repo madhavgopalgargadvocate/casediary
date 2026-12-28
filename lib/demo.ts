@@ -18,11 +18,14 @@ export async function seedDemo(query: Query) {
   const [{ n }] = await query('select count(*)::int as n from cases');
   if (n) return;
   const now = today();
+  const promises: Record<string, number> = { 'Khan Partnership Matter': -5, 'Rao Hospital Consultation': 3, 'Mehta Textiles Recovery': 20 };
   for (const [name, ago, total, description, payments] of cases) {
     const [{ id }] = await query(
       'insert into cases (client_key, name, case_date, total_amount, description) values ($1,$2,$3::date,$4,$5) returning id',
       [randomUUID(), name, addDays(now, -ago), total, description],
     );
+    if (name in promises)
+      await query('update cases set promised_on=$1::date where id=$2', [addDays(now, promises[name]), id]);
     for (const [amount, paidAgo, note] of payments)
       await query(
         'insert into payments (client_key, case_id, amount, paid_on, note) values ($1,$2,$3,$4::date,$5)',

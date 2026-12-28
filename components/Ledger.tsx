@@ -7,13 +7,14 @@ import { hourNow } from '@/lib/format';
 import type { Case, Payment, Result } from '@/lib/types';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
-import { CaseSheet, PaymentSheet } from './Forms';
+import { CaseSheet, PaymentSheet, PromiseSheet } from './Forms';
 import { Overview } from './Overview';
 import { HideAmounts, Icon } from './ui';
 
 type Open =
   | { sheet: 'case'; item?: Case }
   | { sheet: 'payment'; of: Case; item?: Payment }
+  | { sheet: 'promise'; of: Case }
   | null;
 
 type Toast = { text: string; undo?: () => void; n: number } | null;
@@ -131,6 +132,7 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
         {current ? (
           <CaseDetail item={current}
             onAddPayment={() => setOpen({ sheet: 'payment', of: current })}
+            onPromise={() => setOpen({ sheet: 'promise', of: current })}
             onEditPayment={(item) => setOpen({ sheet: 'payment', of: current, item })} />
         ) : tab === 'overview' ? (
           <Overview cases={cases} owner={owner} onOpen={openCase} />
@@ -175,6 +177,10 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
         <PaymentSheet of={open.of} item={open.item} send={send} onClose={close}
           onDelete={() => open.item && remove('payment', open.item.id)}
           onSaved={() => { close(); say('Payment saved'); }} />
+      )}
+      {open?.sheet === 'promise' && (
+        <PromiseSheet of={open.of} send={send} onClose={close}
+          onSaved={() => { close(); say('Promised date saved'); }} />
       )}
     </HideAmounts>
   );

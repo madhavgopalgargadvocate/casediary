@@ -9,15 +9,15 @@ const cell = (v: string | number) =>
 export async function GET(request: Request) {
   if (!(await isSignedIn())) return Response.redirect(new URL('/login', request.url));
   const rows: (string | number)[][] = [
-    ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Payment date', 'Payment amount', 'Payment note'],
+    ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Promised date', 'Payment date', 'Payment amount', 'Payment note'],
   ];
   for (const c of (await getCases()).reverse()) {
-    const start = [c.id, c.name, c.date, c.total, c.received, c.pending, c.description];
+    const start = [c.id, c.name, c.date, c.total, c.received, c.pending, c.description, c.promised ?? ''];
     const payments = [...c.payments].reverse();
     if (!payments.length) rows.push([...start, '', '', '']);
     // Case totals sit on the first line only, so adding up a column in Excel stays correct.
     payments.forEach((p, i) =>
-      rows.push([...(i ? [c.id, c.name, '', '', '', '', ''] : start), p.date, p.amount, p.note]),
+      rows.push([...(i ? [c.id, c.name, '', '', '', '', '', ''] : start), p.date, p.amount, p.note]),
     );
   }
   return new Response('\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n'), {

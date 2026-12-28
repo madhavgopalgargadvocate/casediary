@@ -26,6 +26,7 @@ export function reminderLink(c: Case, owner: string) {
     `Total: ${rupees(c.total)}`,
     `Received: ${rupees(c.received)}`,
     `*Pending: ${rupees(c.pending)}*`,
+    ...(c.promised ? [`Promised date: ${niceDate(c.promised)}`] : []),
     '',
     'Kindly arrange the payment. Thank you.',
     ...(owner ? [owner] : []),

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { niceDate } from '@/lib/format';
+import { niceDate, promiseWhen, today } from '@/lib/format';
 import type { Case } from '@/lib/types';
 import { Icon, Money } from './ui';
 
@@ -37,6 +37,11 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
               <span className="entry">
                 <strong>{c.name}</strong>
                 <small>{niceDate(c.date)}{c.description && ` · ${c.description}`}</small>
+                {c.promised && c.pending > 0 && (
+                  <small className={c.promised < today() ? 'warn' : undefined}>
+                    {c.promised < today() ? `Promised payment ${promiseWhen(c.promised, today())}` : `Promised ${niceDate(c.promised)}`}
+                  </small>
+                )}
                 <span className="figures">
                   <span><small>Total</small><Money value={c.total} /></span>
                   <span className={c.received ? 'got' : undefined}><small>Received</small><Money value={c.received} /></span>
