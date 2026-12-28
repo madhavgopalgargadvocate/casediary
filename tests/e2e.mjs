@@ -11,7 +11,7 @@ import jsQR from 'jsqr';
 import puppeteer from 'puppeteer-core';
 import sharp from 'sharp';
 import { generateVAPIDKeys } from 'web-push';
-import { findNextDate } from '../lib/ecourts.ts';
+import { findNextDate, readCourtAnswer } from '../lib/ecourts.ts';
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
 
 const PORT = 3199;
@@ -37,12 +37,52 @@ const pushServer = createServer((req, res) => {
 }).listen(3198);
 const vapid = generateVAPIDKeys();
 
+// Stands in for ecourtsindia.com, answering in the format of its documentation. It counts what would be charged.
+const court = { known: {}, state: {}, refreshes: [], reads: [], keys: new Set(), broke: false };
+const caseAnswer = (cnr, k) => ({
+  courtCaseData: {
+    cnr, courtName: 'District and Sessions Court', caseTypeRaw: 'CS', registrationNumber: '77/2026', caseStatus: 'PENDING',
+    purpose: 'Arguments', nextHearingDate: k.next, businessOnDateEntries: k.business ?? [], ...k.more,
+  },
+  entityInfo: { cnr, nextDateOfHearing: k.next && `${k.next}T00:00:00Z` },
+});
+const courtServer = createServer((req, res) => {
+  let sent = '';
+  req.on('data', (d) => (sent += d)).on('end', () => {
+    const reply = (status, data, code) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(code ? { error: { code, message: code, details: null }, meta: {} } : { data, meta: {} }));
+    };
+    court.keys.add(req.headers.authorization);
+    const path = req.url.replace('/api/partner/case/', '');
+    if (path === 'bulk-refresh-status')
+      return reply(200, { results: JSON.parse(sent).cnrs.map((cnr) => {
+        const s = court.state[cnr];
+        if (!s) return { cnr, status: 'NOT_REQUESTED', completedAt: null, failureReason: null };
+        if (Date.now() - s.at < 250) return { cnr, status: 'PENDING', completedAt: null, failureReason: null };
+        return court.known[cnr]
+          ? { cnr, status: 'COMPLETED', completedAt: new Date(s.at).toISOString(), failureReason: null }
+          : { cnr, status: 'FAILED', completedAt: null, failureReason: 'CNR_NOT_FOUND', refunded: true };
+      }) });
+    if (court.broke) return reply(402, null, 'INSUFFICIENT_CREDITS');
+    const cnr = path.slice(0, 16);
+    if (path.endsWith('/refresh') && req.method === 'POST') {
+      court.refreshes.push(cnr);
+      court.state[cnr] = { at: Date.now() };
+      return reply(202, { cnr, status: 'QUEUED' });
+    }
+    court.reads.push(cnr);
+    return court.known[cnr] ? reply(200, caseAnswer(cnr, court.known[cnr])) : reply(404, null, 'CASE_NOT_FOUND');
+  });
+}).listen(3197);
+
 rmSync('.data-test', { recursive: true, force: true });
 const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', PORT], {
   env: {
     ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: './.data-test', DEMO_DATA: '1',
     APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Test Owner',
     VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, BLOB_STORE_ID: '', BLOB_READ_WRITE_TOKEN: '',
+    ECOURTS_API_KEY: 'eci_live_test', ECOURTS_API_URL: 'http://localhost:3197', VERCEL: '',
   },
 });
 let log = '';
@@ -69,6 +109,13 @@ const dates = [
 check('finds the next date in eCourts text', dates.every(([t, want]) => findNextDate(t, NOW) === want), dates.map(([t]) => findNextDate(t, NOW)).join());
 check('mobile numbers', [['98765 43210', '919876543210'], ['+91-98765-43210', '919876543210'], ['09876543210', '919876543210'], ['919876543210', '919876543210'], ['+1 415 555 0100', '14155550100'], ['12345', null], ['1234567890', null], ['', '']].every(([a, b]) => cleanMobile(a) === b));
 check('CNR numbers', cleanCnr('mhau01-999999-2015') === 'MHAU019999992015' && cleanCnr('MHAU01') === null && cleanCnr('') === '');
+
+{
+  const cnr = 'DLND020047882015';
+  const read = (next, more, now = NOW) => readCourtAnswer(caseAnswer(cnr, { next, more }), cnr, now);
+  check('reads the eCourts answer', read('2027-01-04').next === '2027-01-04' && read('2027-01-04').caseNo === 'CS 77/2026' && read('2026-12-01').next === null
+    && read(null).next === null && read('2027-01-04', { caseStatus: 'DISPOSED' }).next === null && read('2027-01-04', { cnr: 'DLND020047882016' }) === null && readCourtAnswer(null, cnr, NOW) === null);
+}
 
 let browser;
 try {
@@ -505,9 +552,82 @@ try {
   check('file restored', (await block('Photos and papers')).includes('Stay order') && (await fetch(photoLink)).status === 200);
   rmSync(dir, { recursive: true });
 
+  // Court dates from eCourts
+  const tapIn = (title, label) => page.waitForFunction((title, label) => {
+    const section = [...document.querySelectorAll('main section')].find((s) => s.querySelector('h2')?.textContent === title);
+    const button = [...(section?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes(label));
+    button?.click();
+    return !!button;
+  }, {}, title, label);
+  const newCase = async (name, cnr, ...dates) => {
+    await page.goto(URL);
+    await page.click('.add');
+    await type('Case name', name);
+    await type('Total amount', '1000');
+    await tap('Save', 'dialog');
+    await sees('Add client mobile and CNR');
+    await tap('Add client mobile and CNR');
+    await type('CNR no.', cnr);
+    await tap('Save', 'dialog');
+    await sees(`CNR ${cnr}`);
+    for (const d of dates) {
+      await tap('Add date', 'main');
+      await setIn('Court date', d);
+      await tap('Save', 'dialog');
+      await page.waitForFunction(() => !document.querySelector('dialog'));
+    }
+  };
+  const checkNow = async () => {
+    await tapIn('Client and court', 'Get date from eCourts');
+    await page.waitForFunction(() => document.body.innerText.includes('Checking, up to'));
+    await page.waitForFunction(() => !document.body.innerText.includes('Checking, up to'), { timeout: 30000 });
+  };
+  const [A, B, C, D] = ['DLND020000012026', 'DLND020000022026', 'DLND020000032026', 'DLND020000042026'];
+  court.known[A] = { next: until(21), business: [{ date: until(-2), business: 'Reply\nfiled' }] };
+  await newCase('Check Passed', A, until(-2));
+  await checkNow();
+  let rows = await block('Court dates');
+  check('eCourts gives the next date and closes the last', rows.includes('Arguments') && rows.includes('From eCourts') && rows.includes('Reply filed'), rows);
+  check('eCourts answer shown on the case', (await block('Client and court')).includes('Next on eCourts:') && (await body()).includes('CS 77/2026'));
+  await shot('27-ecourts');
+  check('case with eCourts answer fits the screen', await fits());
+  await checkNow();
+  check('a second check soon after pays for no new refresh', court.refreshes.length === 1 && (await block('Court dates')) === rows);
+
+  court.known[B] = { next: until(30) };
+  await newCase('Check Own Date', B, until(12));
+  const mine = await block('Court dates');
+  await checkNow();
+  check('his own date is not changed', (await block('Court dates')) === mine && (await block('Client and court')).includes('Use '), await block('Court dates'));
+  await shot('28-ecourts-choose');
+  await tapIn('Client and court', 'Use ');
+  await sees('Court date changed');
+  rows = await block('Court dates');
+  check('he can take the eCourts date', rows.includes('From eCourts') && rows !== mine && !(await block('Client and court')).includes('Use '), rows);
+
+  await newCase('Check Wrong CNR', C);
+  await checkNow();
+  check('unknown CNR explained', (await block('Client and court')).includes('eCourts does not know this CNR'));
+  court.broke = true;
+  court.known[D] = { next: until(25) };
+  await newCase('Check Evening', D, until(-1));
+  await checkNow();
+  check('no credit explained', await sees('credit is finished'));
+  court.broke = false;
+  check('key is sent only as a bearer token', [...court.keys].join() === 'Bearer eci_live_test' && !(await page.content()).includes('eci_live_test'));
+
+  await page.goto(URL + '/?tab=settings');
+  await sees('checks used so far');
+  await tapIn('Automatic court dates', 'Turn on');
+  check('sharing CNRs is asked first', await sees('a private company'));
+  await shot('29-auto-ask');
+  await page.$eval('.confirm .button', (e) => e.click());
+  check('automatic dates turned on', await sees('Automatic court dates are on'));
+  const paidBefore = court.reads.length;
+
   // Evening alert
   await page.goto(URL + '/?tab=settings');
-  await tap('Turn on', 'main');
+  await tapIn('Evening alert', 'Turn on');
   check('alert turned on', await sees('Evening alert is on'));
   await tap('Send tonight’s alert now', 'main');
   await sees('Sent. It should appear');
@@ -518,6 +638,8 @@ try {
   const results = [];
   for (const planned of [Date.now() - 5 * 3600000, Date.now(), Date.now()]) results.push((await (await runEvening(planned)).json()).sent);
   check('8 pm job: skips when hours late, sends once a day', results.join() === '0,1,0' && (await runEvening(Date.now(), 'x')).status === 400, results.join());
+  const paid = court.reads.slice(paidBefore);
+  check('8 pm job fills in the next date, once', paid.join() === D && alerts.at(-1).body.includes('New date from eCourts: Check Evening'), paid.join() + ' ' + JSON.stringify(alerts.at(-1)));
   await tap('Sign out other devices', 'main');
   await page.$eval('.confirm .button', (e) => e.click());
   await sees('Other devices are signed out');
@@ -525,7 +647,7 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('Sent. It should appear'));
   check('this phone keeps its alerts after others are signed out', alerts.length === 3, alerts.length);
   await shot('26-settings');
-  await tap('Turn off', 'main');
+  await tapIn('Evening alert', 'Turn off');
   await sees('Evening alert is off');
   check('settings show storage used', (await block('File storage')).includes('2 files'));
   await page.goto(URL);
@@ -584,6 +706,7 @@ try {
   await browser?.close();
   server.kill();
   pushServer.close();
+  courtServer.close();
 }
 console.log(failed ? `${failed} failed` : 'All passed');
 process.exit(failed ? 1 : 0);

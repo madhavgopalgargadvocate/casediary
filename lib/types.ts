@@ -10,6 +10,8 @@ export type Hearing = {
   outcome: string;
   /** True once he has written what happened */
   closed: boolean;
+  /** 'ecourts' when filled in from there */
+  source: string;
 };
 
 /** A photo or PDF kept with a case */
@@ -30,6 +32,14 @@ export type Case = {
   caseNo: string;
   /** 16 letters and digits, or empty */
   cnr: string;
+  /** Day of the last eCourts check, or null */
+  ecourtsOn: string | null;
+  /** The next date eCourts gave, which may differ from the diary */
+  ecourtsNext: string | null;
+  ecourtsPurpose: string;
+  ecourtsStatus: string;
+  /** Why the last check gave no answer */
+  ecourtsNote: string;
   payments: Payment[];
   /** Latest date first */
   hearings: Hearing[];

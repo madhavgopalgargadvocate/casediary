@@ -23,3 +23,40 @@ export function findNextDate(text: string, now: string): string | null {
   const after = next < 0 ? undefined : found.find((f) => f.at > next);
   return after?.day ?? found.map((f) => f.day).sort().at(-1)!;
 }
+
+export type CourtAnswer = {
+  /** The coming date, today or later. Null when none is given or the case is over. */
+  next: string | null;
+  purpose: string;
+  status: string;
+  court: string;
+  caseNo: string;
+  /** What the court did, by day. Blank when it was heard but nothing was written. */
+  business: Record<string, string>;
+};
+
+const words = (v: unknown, max: number) =>
+  typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/^-+$/, '').slice(0, max) : '';
+
+/** Reads the case detail answer of ecourtsindia.com. Null when it is for another case or unreadable. */
+export function readCourtAnswer(data: any, cnr: string, now: string): CourtAnswer | null {
+  const c = data?.courtCaseData;
+  if (!c || c.cnr !== cnr) return null;
+  const status = words(c.caseStatus, 40).toUpperCase();
+  const given = String(c.nextHearingDate ?? data.entityInfo?.nextDateOfHearing ?? '').slice(0, 10);
+  // A finished case may still carry its last date here, so only today or later counts.
+  const next = status !== 'DISPOSED' && /^\d{4}-\d\d-\d\d$/.test(given) && given >= now ? given : null;
+  const number = words(c.registrationNumber, 60) || words(c.filingNumber, 60);
+  const business: Record<string, string> = {};
+  for (const e of Array.isArray(c.businessOnDateEntries) ? c.businessOnDateEntries : []) {
+    if (typeof e?.date === 'string') business[e.date.slice(0, 10)] = words(e.business, 500);
+  }
+  return {
+    next,
+    purpose: words(c.purpose, 200),
+    status,
+    court: words(c.courtName, 200),
+    caseNo: number && `${words(c.caseTypeRaw, 30) || words(c.caseType, 30)} ${number}`.trim(),
+    business,
+  };
+}

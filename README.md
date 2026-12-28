@@ -9,6 +9,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Client and court:** client mobile (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
+- **Automatic court dates (optional, paid):** asks ecourtsindia.com for the next date, on tap or at 8 pm after a court date has passed.
 - **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
 - **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.
 - **Settings:** name, PIN, sign out other devices, Excel downloads and recently deleted entries.
@@ -35,6 +36,14 @@ Then open http://localhost:3000
 5. Redeploy. The tables are created during the build.
 
 On the iPhone, open the address in Safari, tap Share, then **Add to Home Screen**.
+
+## Automatic court dates
+
+1. Get a key at https://ecourtsindia.com/api (a private company, not the government).
+2. In Vercel, add it as `ECOURTS_API_KEY` for Production, then redeploy.
+3. In the app, open Settings and turn on **Automatic court dates**.
+
+CNR numbers are sent to that company. By its price list in December 2026 a check costs about ₹1.65 + GST. At most 20 cases are checked in an evening, and a date typed by hand is never replaced without a tap.
 
 ## Good to know
 

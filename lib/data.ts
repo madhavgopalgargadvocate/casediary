@@ -41,11 +41,13 @@ export async function getCases(): Promise<Case[]> {
   const [cases, payments, hearings, files] = await Promise.all([
     query(`select id, name, case_date::text as date, total_amount::float8 as total, description,
                   promised_on::text as promised, client_name as "clientName", client_mobile as mobile,
-                  case_no as "caseNo", cnr
+                  case_no as "caseNo", cnr, ecourts_next::text as "ecourtsNext",
+                  (ecourts_checked_at at time zone 'Asia/Kolkata')::date::text as "ecourtsOn",
+                  ecourts_purpose as "ecourtsPurpose", ecourts_status as "ecourtsStatus", ecourts_note as "ecourtsNote"
            from cases where deleted_at is null order by id desc`),
     query(`select id, case_id as "caseId", amount::float8 as amount, paid_on::text as date, note
            from payments where deleted_at is null order by paid_on desc, id desc`),
-    query(`select id, case_id as "caseId", hearing_date::text as date, court, purpose, outcome, closed
+    query(`select id, case_id as "caseId", hearing_date::text as date, court, purpose, outcome, closed, source
            from hearings where deleted_at is null order by hearing_date desc, id desc`),
     query(`select id, case_id as "caseId", name, type, size,
                   (created_at at time zone 'Asia/Kolkata')::date::text as date

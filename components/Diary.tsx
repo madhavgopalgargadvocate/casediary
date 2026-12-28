@@ -41,6 +41,7 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
           <b>{c.name}</b>
           {withDate && <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>}
           <small>{[h.court, h.purpose].filter(Boolean).join(' · ')}</small>
+          {h.source === 'ecourts' && !h.closed && <small>From eCourts</small>}
           {h.outcome && <small className="outcome">{h.outcome}</small>}
         </span>
         {(h.closed || h.date > now) && <span className="end"><Icon name={h.closed ? 'check' : 'forward'} size={18} /></span>}

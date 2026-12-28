@@ -6,6 +6,7 @@ import { sendAlert, tomorrowAlert } from '@/lib/alerts';
 import { getCases, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
 import { cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
+import { checkCases, takeEcourtsDate } from '@/lib/ecourtsindia';
 import { STORAGE_LIMIT } from '@/lib/files';
 import type { Done, Kind, Result } from '@/lib/types';
 
@@ -79,7 +80,12 @@ export async function saveCase(input: CaseInput) {
       return found(
         await query(
           `update cases set name=$1, case_date=$2::date, total_amount=$3, description=$4,
-             client_name=$5, client_mobile=$6, case_no=$7, cnr=$8, updated_at=now()
+             client_name=$5, client_mobile=$6, case_no=$7, cnr=$8,
+             ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
+             ecourts_next=case when cnr=$8 then ecourts_next end,
+             ecourts_purpose=case when cnr=$8 then ecourts_purpose else '' end,
+             ecourts_status=case when cnr=$8 then ecourts_status else '' end,
+             ecourts_note=case when cnr=$8 then ecourts_note else '' end, updated_at=now()
            where id=$9 and deleted_at is null returning id`,
           [...values, whole(input.id)],
         ),
@@ -159,7 +165,8 @@ export async function saveHearing(input: HearingInput) {
       return found(
         await query(
           `update hearings set hearing_date=$1::date, court=$2, purpose=$3,
-             outcome=case when closed then $4::text else outcome end, updated_at=now()
+             outcome=case when closed then $4::text else outcome end,
+             source=case when hearing_date=$1::date then source else '' end, updated_at=now()
            where id=$5 and deleted_at is null returning id`,
           [...values, text(input.outcome, 2000), whole(input.id)],
         ),
@@ -202,9 +209,11 @@ export async function settingsInfo() {
   if (!(await isSignedIn())) redirect('/login');
   const [deleted, [used]] = await Promise.all([
     getDeleted(),
-    query('select coalesce(sum(size),0)::float8 as bytes, count(*)::int as files from files'),
+    query(`select coalesce(sum(size),0)::float8 as bytes, count(*)::int as files,
+             (select ecourts_checks from settings) as checks, (select ecourts_note from settings) as note from files`),
   ]);
-  return { deleted, bytes: used.bytes as number, files: used.files as number, limit: STORAGE_LIMIT };
+  return { deleted, bytes: used.bytes as number, files: used.files as number, limit: STORAGE_LIMIT,
+    checks: used.checks as number, checkNote: used.note as string };
 }
 
 /** A link to one file that works for ten minutes, also where he is not signed in */
@@ -228,6 +237,31 @@ export async function saveUpi(upi: string): Promise<Done> {
   const clean = text(upi, 300);
   if (clean && !isUpi(clean)) return { ok: false, error: 'That does not look like a UPI ID. Example: name@okhdfcbank' };
   await query('update settings set upi_id=$1 where id=1', [clean]);
+  return { ok: true };
+}
+
+/** Asks ecourtsindia.com about one case. Uses a little of the credit there. */
+export async function checkEcourts(caseId: number) {
+  return run(async () => {
+    const c = (await getCases()).find((x) => x.id === whole(caseId));
+    if (!c?.cnr) throw new Invalid('Add the CNR number first.');
+    const { stopped } = await checkCases([c], 40000);
+    if (stopped) throw new Invalid(stopped);
+  });
+}
+
+/** Puts the date from eCourts in the diary, in place of the coming one if there is one. */
+export async function useEcourtsDate(caseId: number) {
+  return run(async () => {
+    const c = (await getCases()).find((x) => x.id === whole(caseId));
+    if (!c?.ecourtsNext) throw new Invalid('That date is no longer there.');
+    await takeEcourtsDate(c);
+  });
+}
+
+export async function setAutoCheck(on: boolean): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  await query('update settings set auto_check=$1 where id=1', [on === true]);
   return { ok: true };
 }
 

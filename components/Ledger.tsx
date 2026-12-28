@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { calendarLink, refresh, setDeleted } from '@/app/actions';
+import { calendarLink, checkEcourts, refresh, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
 import type { Case, CaseFile, Hearing, Kind, Payment, Result } from '@/lib/types';
 import { CaseDetail } from './CaseDetail';
@@ -44,12 +44,13 @@ const greeting = () => {
 
 export function Ledger({ initial, profile, alertKey }: {
   initial: Case[];
-  profile: { name: string; upi: string };
+  profile: { name: string; upi: string; autoCheck: boolean | null };
   alertKey: string;
 }) {
   const [cases, setCases] = useState(initial);
   const [owner, setOwner] = useState(profile.name);
   const [upi, setUpi] = useState(profile.upi);
+  const [autoCheck, setAutoCheck] = useState(profile.autoCheck);
   const [ask, setAsk] = useState<Ask>(null);
   const [diaryDay, setDiaryDay] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -216,7 +217,16 @@ export function Ledger({ initial, profile, alertKey }: {
 
       <main>
         {current ? (
-          <CaseDetail key={current.id} item={current} owner={owner} say={say}
+          <CaseDetail canCheck={autoCheck !== null}
+            onCheck={async () => {
+              const problem = await send(() => checkEcourts(current.id), () => say('eCourts checked'));
+              if (problem) say(problem);
+            }}
+            onUseEcourts={async () => {
+              const problem = await send(() => takeEcourtsDate(current.id), () => say('Court date changed'));
+              if (problem) say(problem);
+            }}
+            key={current.id} item={current} owner={owner} say={say}
             onEditDetails={() => setOpen({ sheet: 'case', item: current, more: true })}
             onCollect={() => setOpen(upi ? { sheet: 'collect', of: current } : { sheet: 'upi' })}
             onAddFiles={(files) => addFiles(current.id, files)}
@@ -236,7 +246,7 @@ export function Ledger({ initial, profile, alertKey }: {
           <Diary cases={cases} picked={diaryDay} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (
-          <Settings owner={owner} upi={upi} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>

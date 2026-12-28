@@ -7,8 +7,10 @@ import { hearingLink, statementLink } from '@/lib/share';
 import type { Case, CaseFile, Hearing, Payment } from '@/lib/types';
 import { HeroAmount, Icon, Meter, Money } from './ui';
 
-export function CaseDetail({ item: c, owner, ...on }: {
+export function CaseDetail({ item: c, owner, canCheck, ...on }: {
   item: Case;
+  /** The ecourtsindia.com key is in place */
+  canCheck: boolean;
   owner: string;
   onAddPayment: () => void;
   onEditPayment: (p: Payment) => void;
@@ -20,6 +22,8 @@ export function CaseDetail({ item: c, owner, ...on }: {
   onEdit: () => void;
   onEditDetails: () => void;
   onCollect: () => void;
+  onCheck: () => Promise<void>;
+  onUseEcourts: () => void;
   onAddFiles: (files: File[]) => Promise<void>;
   onOpenFile: (f: CaseFile) => void;
   say: (text: string) => void;
@@ -27,6 +31,8 @@ export function CaseDetail({ item: c, owner, ...on }: {
 }) {
   const now = today();
   const [adding, setAdding] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const other = c.ecourtsNext && c.ecourtsNext >= now && !c.hearings.some((h) => h.date === c.ecourtsNext) ? c.ecourtsNext : null;
   const hasDetails = !!(c.clientName || c.mobile || c.caseNo || c.cnr);
   return (
     <>
@@ -93,11 +99,25 @@ export function CaseDetail({ item: c, owner, ...on }: {
               {(c.caseNo || c.cnr) && (
                 <li>
                   <button onClick={on.onEditDetails}>
-                    <span><b>{c.caseNo || 'Court case'}</b><small>{c.cnr ? `CNR ${c.cnr}` : 'CNR not added'}</small></span>
+                    <span><b>{c.caseNo || 'Court case'}</b><small>{c.cnr ? `CNR ${c.cnr}` : 'CNR not added'}</small>
+                      {c.ecourtsOn && (
+                        <small className={c.ecourtsNote ? 'warn' : undefined}>
+                          {c.ecourtsNote || `${c.ecourtsStatus === 'DISPOSED' ? 'Disposed on eCourts' : c.ecourtsNext && c.ecourtsNext >= now ? `Next on eCourts: ${longDate(c.ecourtsNext)}` : 'No coming date on eCourts yet'} · Checked ${niceDate(c.ecourtsOn)}`}
+                        </small>
+                      )}
+                    </span>
                     <span className="end"><Icon name="edit" size={18} /></span>
                   </button>
                   {c.cnr && (
                     <div className="chips row-chips">
+                      {other && <button className="chip" aria-pressed="true" onClick={on.onUseEcourts}><Icon name="check" size={18} />Use {longDate(other)}</button>}
+                      {canCheck && (
+                        <button className={checking ? 'chip busy' : 'chip'} disabled={checking} onClick={async () => {
+                          setChecking(true);
+                          await on.onCheck();
+                          setChecking(false);
+                        }}><Icon name="download" size={18} />{checking ? 'Checking, up to 40 seconds…' : 'Get date from eCourts'}</button>
+                      )}
                       <a className="chip" href={smsLink(c.cnr)}><Icon name="chat" size={18} />Status by SMS</a>
                       <a className="chip" href={ECOURTS_SITE} target="_blank" rel="noreferrer" onClick={() => {
                         navigator.clipboard?.writeText(c.cnr).then(() => on.say('CNR copied. Paste it on eCourts.'), () => {});
@@ -157,6 +177,7 @@ export function CaseDetail({ item: c, owner, ...on }: {
                   <span>
                     <b>{longDate(h.date)}</b>
                     <small>{[h.court, h.purpose].filter(Boolean).join(' · ')}</small>
+                    {h.source === 'ecourts' && <small>From eCourts</small>}
                     {h.outcome && <small className="outcome">{h.outcome}</small>}
                   </span>
                   <span className="end">

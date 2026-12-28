@@ -12,18 +12,19 @@ const names = (list: Case[]) => {
 };
 
 /** What the evening alert says, or null when there is nothing to say. Never shows amounts. */
-export function tomorrowAlert(cases: Case[], now: string): Alert | null {
+export function tomorrowAlert(cases: Case[], now: string, news: string[] = []): Alert | null {
   const day = addDays(now, 1);
   const court = cases.filter((c) => c.hearings.some((h) => h.date === day && !h.closed));
   const promised = cases.filter((c) => c.pending > 0 && c.promised === day);
   const missed = cases.flatMap((c) => c.hearings).filter((h) => h.date <= now && !h.closed).length;
-  if (!court.length && !promised.length && !missed) return null;
+  if (!court.length && !promised.length && !missed && !news.length) return null;
   return {
     title: court.length ? `Tomorrow: ${court.length} in court` : 'Tomorrow: no court',
     body: [
       names(court),
       promised.length ? `Payment promised: ${names(promised)}` : '',
       missed ? `Next date not entered for ${missed} court ${missed === 1 ? 'date' : 'dates'}` : '',
+      ...news,
     ].filter(Boolean).join('\n'),
   };
 }

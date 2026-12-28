@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { endOtherSessions, logout, setDeleted, settingsInfo } from '@/app/actions';
+import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo } from '@/app/actions';
 import { fileSize } from '@/lib/format';
 import type { Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
@@ -9,9 +9,12 @@ import { Icon } from './ui';
 
 export { keepAlerts };
 
-export function Settings({ owner, upi, alertKey, send, say, onOpen, onAsk, onAsked }: {
+export function Settings({ owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
   owner: string;
   upi: string;
+  /** Null when the ecourtsindia.com key is missing */
+  autoCheck: boolean | null;
+  onAutoCheck: (on: boolean) => void;
   alertKey: string;
   send: (change: () => Promise<Result>, done: () => void) => Promise<string | null>;
   say: (text: string) => void;
@@ -19,7 +22,7 @@ export function Settings({ owner, upi, alertKey, send, say, onOpen, onAsk, onAsk
   onAsk: (ask: { title: string; text: string; action: string; onYes: () => void }) => void;
   onAsked: () => void;
 }) {
-  const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number } | null>(null);
+  const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
   const deleted = info?.deleted;
   const [failed, setFailed] = useState(false);
   const load = () => settingsInfo().then((i) => i && setInfo(i), () => setFailed(true));
@@ -30,6 +33,26 @@ export function Settings({ owner, upi, alertKey, send, say, onOpen, onAsk, onAsk
     if (problem) say(problem);
     else load();
   }
+
+  async function switchCheck() {
+    try {
+      await setAutoCheck(!autoCheck);
+      onAutoCheck(!autoCheck);
+      say(autoCheck ? 'Automatic court dates are off' : 'Automatic court dates are on');
+    } catch {
+      say('Not saved. Check the internet connection.');
+    }
+  }
+
+  const askSwitch = () =>
+    autoCheck
+      ? switchCheck()
+      : onAsk({
+          title: 'Get court dates automatically?',
+          text: 'CNR numbers are sent to ecourtsindia.com, a private company, and each check uses its credit. Dates can be wrong or late, so keep checking with the court.',
+          action: 'Turn on',
+          onYes: () => { onAsked(); switchCheck(); },
+        });
 
   const endOthers = () =>
     onAsk({
@@ -59,6 +82,27 @@ export function Settings({ owner, upi, alertKey, send, say, onOpen, onAsk, onAsk
       </section>
 
       <Alerts alertKey={alertKey} say={say} />
+
+      <section className="block">
+        <h2>Automatic court dates</h2>
+        <ul className="rows split">
+          <li>
+            <div className="info">
+              <b>Next dates from eCourts</b>
+              <small>
+                {autoCheck === null
+                  ? 'Needs a key from ecourtsindia.com, added in Vercel.'
+                  : autoCheck
+                    ? 'On. Cases with a CNR are checked at 8 pm after their court date.'
+                    : 'Looks up the next date at 8 pm after each court date.'}
+              </small>
+              {autoCheck !== null && !!info?.checks && <small>{info.checks} {info.checks === 1 ? 'check' : 'checks'} used so far</small>}
+              {info?.checkNote && <small className="warn">{info.checkNote}</small>}
+            </div>
+            {autoCheck !== null && <button className="chip" onClick={askSwitch}>{autoCheck ? 'Turn off' : 'Turn on'}</button>}
+          </li>
+        </ul>
+      </section>
 
       <section className="block">
         <h2>Security</h2>

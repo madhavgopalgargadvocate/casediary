@@ -107,8 +107,13 @@ export async function signOutOthers() {
 }
 
 export async function getProfile() {
-  const [row] = await query('select owner_name as name, upi_id as upi from settings where id=1');
-  return { name: (row?.name ?? process.env.OWNER_NAME?.trim() ?? '') as string, upi: (row?.upi ?? '') as string };
+  const [row] = await query('select owner_name as name, upi_id as upi, auto_check as auto from settings where id=1');
+  return {
+    name: (row?.name ?? process.env.OWNER_NAME?.trim() ?? '') as string,
+    upi: (row?.upi ?? '') as string,
+    /** Null until the ecourtsindia.com key is added */
+    autoCheck: process.env.ECOURTS_API_KEY ? !!row?.auto : null,
+  };
 }
 
 // The iPhone may open a calendar file or PDF in Safari, where he is not signed in. So the link
