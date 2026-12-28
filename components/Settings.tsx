@@ -26,6 +26,7 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
   onAsked: () => void;
 }) {
   const staff = useContext(Staff);
+  const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
   const deleted = info?.deleted;
   const [failed, setFailed] = useState(false);
@@ -96,16 +97,29 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
       },
     });
 
+  const logOut = (
+    <section className="block logout">
+      <button className="button quiet danger" disabled={leaving} onClick={() => {
+        setLeaving(true);
+        logout().catch((e) => {
+          // Next also reports the move to the PIN screen this way.
+          if (String(e?.digest).startsWith('NEXT_REDIRECT')) return;
+          setLeaving(false);
+          say('Not logged out. Check the internet connection.');
+        });
+      }}>{leaving ? 'Logging out…' : 'Log out'}</button>
+      <p className="soft">You will need the PIN to open the app again.</p>
+    </section>
+  );
+
   if (staff)
     return (
       <div className="settings">
         <section className="block">
           <h2>Staff login</h2>
           <p className="soft">You can see and update cases, court dates and papers.</p>
-          <ul className="rows">
-            <li><button onClick={() => logout()}><b>Lock the app</b><Icon name="forward" size={18} /></button></li>
-          </ul>
         </section>
+        {logOut}
       </div>
     );
 
@@ -147,7 +161,6 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
         <ul className="rows">
           <li><button onClick={() => onOpen('pin')}><b>Change PIN</b><Icon name="forward" size={18} /></button></li>
           <li><button onClick={endOthers}><b>Sign out other devices</b><Icon name="forward" size={18} /></button></li>
-          <li><button onClick={() => logout()}><b>Lock the app</b><Icon name="forward" size={18} /></button></li>
         </ul>
       </section>
 
@@ -197,6 +210,8 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
           <p className="nothing">{failed ? 'Could not load. Check the internet connection.' : deleted ? 'Nothing deleted.' : 'Loading…'}</p>
         )}
       </section>
+
+      {logOut}
     </div>
   );
 }

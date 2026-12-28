@@ -696,7 +696,7 @@ try {
   check('Overview address shows staff the cases', (await staff.$eval('h1', (e) => e.textContent)) === 'Cases');
   await staff.goto(URL + '/?tab=settings');
   const staffSettings = await staff.$eval('main', (e) => e.innerText);
-  check('staff settings only lock the app', staffSettings.includes('Lock the app') && !/PIN|UPI|Download|deleted/i.test(staffSettings), staffSettings);
+  check('staff settings only log out', staffSettings.includes('Log out') && !/Change|staff PIN|UPI|Download|deleted/i.test(staffSettings), staffSettings);
   staffScreens.push(await staffFits());
   await staff.goto(URL);
   await staffTap('Khan Partnership Matter', 'main');
@@ -818,7 +818,11 @@ try {
 
   // Lock, then guess
   await page.goto(URL + '/?tab=settings');
-  await tap('Lock the app');
+  check('Log out is last in Settings', (await page.$$eval('main .settings button', (l) => l.at(-1).textContent)) === 'Log out');
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.evaluate(() => scrollTo(0, 1e5));
+  await shot('34-logout');
+  await tap('Log out');
   await page.waitForSelector('#pin');
   await page.goto(URL);
   check('lock signs out', page.url().endsWith('/login'));
@@ -831,7 +835,7 @@ try {
     await page.type('#pin', '246813');
     await page.waitForSelector('.tabbar');
     await page.goto(URL + '/?tab=settings');
-    await tap('Lock the app');
+    await tap('Log out');
   }
   await page.type('#pin', '735102');
   check('guessing locks the PIN screen', await sees('Too many tries'));

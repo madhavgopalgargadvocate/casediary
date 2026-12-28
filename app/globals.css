@@ -171,6 +171,8 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
 .settings svg { color: var(--soft); flex: none; }
 .settings .chip svg { color: inherit; }
 .danger { color: var(--accent) !important; }
+.logout .button { width: 100%; }
+.logout .soft { margin-top: 10px; text-align: center; }
 .tick { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .tick input { width: 24px; height: 24px; accent-color: #8a1a33; }
 .sheet-context small { display: block; font-weight: 400; }
