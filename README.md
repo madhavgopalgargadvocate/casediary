@@ -1,5 +1,7 @@
 # Case Ledger
 
+Live at https://ankurcaseledger.vercel.app
+
 A phone-first app to track cases, part payments and what is still pending.
 
 - **Cases:** serial no., name, date, total, received, pending and description. Open a case to add dated payments.
