@@ -130,6 +130,10 @@ try {
   check('edit payment, with paise', (await total()) === '₹11,49,999.50', await total());
   await tap('UPI');
   await tap('Delete payment', 'dialog');
+  check('delete asks first', (await page.$eval('.confirm', (e) => e.innerText)).includes('₹1,00,000.50'));
+  await tap('Cancel', '.confirm');
+  await tap('Delete payment', '.sheet');
+  await page.$eval('.confirm .button', (e) => e.click());
   await sees('Payment deleted');
   check('delete payment', (await total()) === '₹12,50,000', await total());
   await tap('Undo');
@@ -195,13 +199,13 @@ try {
   check('calendar event is 10 am India time with an alert', ics.includes(`DTSTART:${day}T043000Z`) && ics.includes(`DTEND:${day}T050000Z`) && ics.includes('BEGIN:VALARM'), ics);
   check('calendar file is well formed', ics.endsWith('END:VCALENDAR\r\n') && !/[^\r]\n/.test(ics)
     && ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75) && ics.replaceAll('\r\n ', '').includes('Pending ₹11\\,40\\,999.50'), ics);
-  const [, id, end, mac] = link.match(/calendar\/(\d+)-(\d+)-(\w+)/);
+  const [, id, end, mac] = link.match(/calendar\/(p\d+)-(\d+)-(\w+)/);
   const status = (t) => fetch(`${URL}/api/calendar/${t}/promise.ics`).then((r) => r.status);
   const old = Date.now() - 1000;
   const oldMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`calendar:${id}:${old}`).digest('hex');
   const goodMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`calendar:${id}:${end}`).digest('hex');
   check('calendar link works for one case only, and expires', goodMac === mac
-    && (await status(`5-${end}-${mac}`)) === 404 && (await status(`${id}-${old}-${oldMac}`)) === 404);
+    && (await status(`p5-${end}-${mac}`)) === 404 && (await status(`${id}-${old}-${oldMac}`)) === 404);
   check('app stays open after the calendar', (await promiseRow())?.includes('Tomorrow'));
 
   // Navigation and search
@@ -246,13 +250,118 @@ try {
   await page.$eval('.search input', (e) => e.select());
   await page.type('.search input', 'Test');
   await tap('Test & Sons');
-  await tap('Edit');
-  await tap('Delete case', 'dialog');
+  await tap('Delete case', 'main');
+  await page.$eval('.confirm .button', (e) => e.click());
   await sees('Case deleted');
   check('delete case', !(await page.$$eval('.ledger li', (l) => l.map((e) => e.innerText).join())).includes('Test & Sons'));
   await tap('Undo');
   await sees('Restored');
   check('undo delete case', (await body()).includes('Test & Sons'));
+
+  // Diary
+  const setIn = (label, value, event = 'input') => field(label).then((h) => h.evaluate((e, value, event) => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, value);
+    e.dispatchEvent(new Event(event, { bubbles: true }));
+  }, value, event));
+  await tap('Diary', 'nav');
+  check('diary shows today', await sees('2 in court'));
+  await shot('15-diary');
+  check('diary fits the screen', await fits());
+  const list = decodeURIComponent(await page.$eval('a[href*="Court%20list"]', (a) => a.href));
+  check('day list for WhatsApp', list.includes('1. *Sharma') && list.includes('2. *Khan') && list.includes('District Court, Room 7'));
+  check('missed date is pointed out', (await block('Next date not entered')).includes('Mehta'));
+  await page.click('[aria-label="After court: Mehta Textiles Recovery"]');
+  await tap('Save', 'dialog');
+  check('next date cannot be forgotten', await sees('Choose the next date, or tick'));
+  await type('What happened (optional)', 'Reply filed');
+  await setIn('Next date', until(1));
+  check('says how busy the day is', await sees('1 other case that day'));
+  await setIn('Next date', until(14));
+  await tap('Evidence', 'dialog');
+  await shot('16-after-court');
+  await tap('Save', 'dialog');
+  await sees('Next date ');
+  await page.waitForFunction(() => !document.querySelector('dialog'));
+  const coming = await block('Coming up');
+  check('next date entered, court carried over', coming.includes('In 14 days') && coming.includes('Commercial Court · Evidence') && !(await block('Next date not entered')), coming);
+  await page.click('.add');
+  await tap('Save', 'dialog');
+  check('court date needs a case', await sees('Choose the case.'));
+  const bansal = await page.$$eval('dialog option', (l) => l.find((o) => o.text.includes('Bansal')).value);
+  await (await field('Case')).select(bansal);
+  await setIn('Court date', until(1));
+  await tap('Order', 'dialog');
+  await page.$eval('dialog form', (f) => { f.requestSubmit(); f.requestSubmit(); });
+  await sees('Court date saved');
+  check('court date saved once', (await block('Coming up')).split('Bansal').length === 2);
+  await tap('Bansal Steel Notice', 'main');
+  await sees('Tell client');
+  await shot('17-case-dates');
+  check('case with dates fits the screen', await fits());
+  const tell = decodeURIComponent(await page.$eval('a[href*="next%20court"]', (a) => a.href));
+  check('client message has the date', tell.includes('The next court date in Bansal Steel Notice is *'));
+  const askedCourt = page.waitForRequest((q) => q.url().includes('/api/calendar/h'));
+  await tap('Calendar', '.row-chips');
+  const courtIcs = await fetch((await askedCourt).url()).then((q) => q.text());
+  check('court date calendar file', courtIcs.includes('SUMMARY:Court: Bansal Steel Notice') && courtIcs.includes(`DTSTART:${until(1).replaceAll('-', '')}T043000Z`) && courtIcs.split('BEGIN:VALARM').length === 3, courtIcs);
+  await page.$eval('.rows .end .when', (e) => e.closest('button').click());
+  await tap('Delete court date', 'dialog');
+  await page.$eval('.confirm .button', (e) => e.click());
+  await sees('Court date deleted');
+  check('court date deleted', (await body()).includes('No court date yet.'));
+  await page.goBack();
+
+  // Settings
+  await tap('Settings', 'nav');
+  await sees('Restore');
+  await shot('18-settings');
+  check('settings fit the screen', await fits());
+  check('deleted court date is listed', (await block('Recently deleted')).includes('Bansal'));
+  await tap('Restore', 'main');
+  check('restored from settings', await sees('Nothing deleted.'));
+  const dates = await page.evaluate(() => fetch('/api/export?what=dates').then((q) => q.text()));
+  check('court dates download', dates.includes('"Reply filed"') && dates.includes(`"${until(1)}",7,"Bansal Steel Notice"`), dates);
+  await tap('Name', 'main');
+  await (await field('Name')).evaluate((e) => e.select());
+  await type('Name', 'Ankur Garg');
+  await tap('Save', 'dialog');
+  await sees('Name saved');
+  await page.reload();
+  check('name kept', await sees(', Ankur'));
+
+  const other = await (await browser.createBrowserContext()).newPage();
+  await other.goto(URL);
+  await other.type('#pin', '482915');
+  await other.waitForSelector('.tabbar');
+  const changePin = async (current, next, again) => {
+    for (const [label, value] of [['Current PIN', current], ['New PIN (6 digits)', next], ['New PIN again', again]]) await setIn(label, value);
+    await tap('Save', 'dialog');
+  };
+  await tap('Change PIN', 'main');
+  await changePin('482915', '735102', '735103');
+  check('new PINs must match', await sees('The two new PINs do not match.'));
+  await changePin('482915', '123456', '123456');
+  check('easy PIN refused', await sees('too easy to guess'));
+  await changePin('999999', '735102', '735102');
+  check('current PIN needed', await sees('The current PIN is not right.'));
+  await shot('19-pin');
+  await changePin('482915', '735102', '735102');
+  check('PIN changed', await sees('PIN changed'));
+  await page.reload();
+  check('this device stays signed in', await page.waitForSelector('.tabbar').then(() => true));
+  await other.goto(URL);
+  check('other devices are signed out', other.url().endsWith('/login'));
+  await other.type('#pin', '482915');
+  check('old PIN stops working', await other.waitForFunction(() => document.body.innerText.includes('That PIN is not right')).then(() => true));
+  await other.type('#pin', '735102');
+  check('new PIN works', await other.waitForSelector('.tabbar').then(() => true));
+  await tap('Sign out other devices', 'main');
+  await page.$eval('.confirm .button', (e) => e.click());
+  await sees('Other devices are signed out');
+  await other.goto(URL);
+  await page.reload();
+  check('sign out others keeps this device', other.url().endsWith('/login') && !page.url().endsWith('/login'));
+  await page.goto(URL);
 
   // Small iPhone, crore amounts, dark mode
   await page.click('.add');
@@ -267,7 +376,13 @@ try {
   await shot('9-small');
   await page.goto(URL + '/?tab=overview');
   await shot('9-small-overview');
-  check('huge amounts fit a small iPhone', smallDetail && smallList && (await fits()), `${smallDetail} ${smallList}`);
+  const small = [smallDetail, smallList, await fits()];
+  await page.goto(URL + '/?tab=diary');
+  small.push(await fits());
+  await shot('20-small-diary');
+  await page.goto(URL + '/?tab=settings');
+  small.push(await fits());
+  check('every screen fits a small iPhone', small.every(Boolean), small.join());
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   await page.goto(URL);
@@ -276,8 +391,8 @@ try {
   await shot('11-desktop');
 
   // Lock, then guess
-  await page.goto(URL + '/?tab=overview');
-  await tap('Lock');
+  await page.goto(URL + '/?tab=settings');
+  await tap('Lock the app');
   await page.waitForSelector('#pin');
   await page.goto(URL);
   check('lock signs out', page.url().endsWith('/login'));
@@ -286,7 +401,7 @@ try {
     await page.type('#pin', '00000' + i);
     await page.waitForFunction(() => document.querySelector('#pin-message').textContent !== 'Opening…' && document.querySelector('#pin').value === '');
   }
-  await page.type('#pin', '482915');
+  await page.type('#pin', '735102');
   check('guessing locks the PIN screen', await sees('Too many tries'));
 
   const real = errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e));

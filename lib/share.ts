@@ -1,5 +1,5 @@
-import { niceDate, rupees } from './format';
-import type { Case } from './types';
+import { longDate, niceDate, rupees } from './format';
+import type { Case, Hearing } from './types';
 
 const link = (lines: string[]) => 'https://wa.me/?text=' + encodeURIComponent(lines.join('\n'));
 
@@ -15,6 +15,25 @@ export function statementLink(c: Case) {
       : []),
     `Received: ${rupees(c.received)}`,
     `*Pending: ${rupees(c.pending)}*`,
+  ]);
+}
+
+/** Tells the client the court date. */
+export function hearingLink(c: Case, h: Hearing, owner: string) {
+  return link([
+    'Hello,',
+    `The next court date in ${c.name} is *${longDate(h.date)}*.`,
+    ...(h.court ? [`Court: ${h.court}`] : []),
+    ...(h.purpose ? [`For: ${h.purpose}`] : []),
+    ...(owner ? ['', owner] : []),
+  ]);
+}
+
+/** The whole day's list, for a junior or clerk. */
+export function dayListLink(day: string, list: { c: Case; h: Hearing }[]) {
+  return link([
+    `*Court list, ${longDate(day)}*`,
+    ...list.flatMap(({ c, h }, i) => ['', `${i + 1}. *${c.name}*`, ...[h.court, h.purpose].filter(Boolean)]),
   ]);
 }
 

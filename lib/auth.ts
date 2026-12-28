@@ -1,39 +1,62 @@
 import 'server-only';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { query } from './db';
 
 const COOKIE = 'ledger_session';
 const DAYS = 30;
 
-/** Null until both settings are in place, and then nobody can sign in. */
-function config() {
-  const pin = process.env.APP_PIN ?? '';
-  const secret = process.env.SESSION_SECRET ?? '';
-  return /^\d{6}$/.test(pin) && secret.length >= 32 ? { pin, secret } : null;
-}
-
-export const isConfigured = () => config() !== null;
-
-// The PIN is part of the key, so changing the PIN signs out every device.
-const sign = (text: string, c: { pin: string; secret: string }) =>
-  createHmac('sha256', `${c.secret}:${c.pin}`).update(text).digest('hex');
-
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+type Config = { secret: string; isPin: (pin: string) => boolean; key: string };
+
+// Only six digits, so the hash also needs the server's secret to be of any use.
+const hashPin = (pin: string, salt: string, secret: string) =>
+  `${salt}:${scryptSync(pin, `${salt}:${secret}`, 32).toString('hex')}`;
+
+/** Null until the settings are in place, and then nobody can sign in. */
+async function config(): Promise<Config | null> {
+  const secret = process.env.SESSION_SECRET ?? '';
+  if (secret.length < 32) return null;
+  const [row] = await query('select pin_hash as hash, session_epoch as epoch from settings where id=1');
+  const hash: string | null = row?.hash ?? null;
+  const first = process.env.APP_PIN ?? '';
+  if (!hash && !/^\d{6}$/.test(first)) return null;
+  return {
+    secret,
+    isPin: (pin) => (hash ? same(hashPin(pin, hash.split(':')[0], secret), hash) : same(pin, first)),
+    // Changing the PIN or raising the epoch changes the key, which ends every session.
+    key: `${secret}:${hash ?? first}${row?.epoch ? `:${row.epoch}` : ''}`,
+  };
+}
+
+export const isConfigured = async () => (await config()) !== null;
+
+const sign = (text: string, c: Config) => createHmac('sha256', c.key).update(text).digest('hex');
+
 export async function isSignedIn() {
-  const c = config();
   const value = (await cookies()).get(COOKIE)?.value;
-  if (!c || !value) return false;
+  if (!value) return false;
+  const c = await config();
+  if (!c) return false;
   const [expires, mac = ''] = value.split('.');
   return same(mac, sign(expires, c)) && Number(expires) > Date.now();
 }
 
-export async function signIn(pin: string): Promise<{ error: string } | null> {
-  const c = config();
-  if (!c) return { error: 'The app is not set up yet. APP_PIN and SESSION_SECRET are missing.' };
+async function startSession(c: Config) {
+  const expires = String(Date.now() + DAYS * 86400000);
+  (await cookies()).set(COOKIE, `${expires}.${sign(expires, c)}`, {
+    httpOnly: true,
+    secure: !!process.env.VERCEL,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: DAYS * 86400,
+  });
+}
 
+/** Checks a PIN with a limit on tries. Returns the problem, or null when it is right. */
+async function checkPin(pin: string, c: Config): Promise<{ error: string } | null> {
   const h = await headers();
   const ip = h.get('x-real-ip') ?? h.get('x-forwarded-for')?.split(',')[0].trim() ?? 'local';
   // Recorded before checking, so parallel guesses cannot slip past the limit.
@@ -45,35 +68,59 @@ export async function signIn(pin: string): Promise<{ error: string } | null> {
     [ip],
   );
   if (n.mine > 5 || n.everyone > 60) return { error: 'Too many tries. Please wait 15 minutes.' };
-  if (!same(sign(pin, c), sign(c.pin, c))) return { error: 'That PIN is not right. Try again.' };
-
+  if (!c.isPin(pin)) return { error: 'That PIN is not right. Try again.' };
   await query(`delete from login_attempts where ip = $1 or at < now() - interval '1 day'`, [ip]);
-  const expires = String(Date.now() + DAYS * 86400000);
-  (await cookies()).set(COOKIE, `${expires}.${sign(expires, c)}`, {
-    httpOnly: true,
-    secure: !!process.env.VERCEL,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: DAYS * 86400,
-  });
   return null;
 }
 
-// The iPhone may open a calendar file in Safari, where he is not signed in. So the link
-// itself carries permission, for one case and ten minutes.
-export function calendarToken(caseId: number) {
-  const c = config();
-  if (!c) throw new Error('Not set up');
-  const expires = Date.now() + 10 * 60000;
-  return `${caseId}-${expires}-${sign(`calendar:${caseId}:${expires}`, c)}`;
+export async function signIn(pin: string): Promise<{ error: string } | null> {
+  const c = await config();
+  if (!c) return { error: 'The app is not set up yet. APP_PIN and SESSION_SECRET are missing.' };
+  const problem = await checkPin(pin, c);
+  if (!problem) await startSession(c);
+  return problem;
 }
 
-/** The case a calendar link is for, or null when the link is wrong or old. */
-export function readCalendarToken(token: string) {
-  const c = config();
-  const m = /^(\d{1,9})-(\d{13})-([0-9a-f]{64})$/.exec(token);
-  if (!c || !m || !same(m[3], sign(`calendar:${m[1]}:${m[2]}`, c)) || Number(m[2]) < Date.now()) return null;
-  return Number(m[1]);
+/** Changes the PIN. This device stays signed in and every other one is signed out. */
+export async function setPin(current: string, next: string): Promise<{ error: string } | null> {
+  const c = await config();
+  if (!c) return { error: 'The app is not set up yet.' };
+  if (!/^\d{6}$/.test(next)) return { error: 'The new PIN must be 6 digits.' };
+  if (/^(\d)\1{5}$/.test(next) || '01234567890'.includes(next) || '09876543210'.includes(next))
+    return { error: 'That PIN is too easy to guess. Choose another.' };
+  const problem = await checkPin(current, c);
+  if (problem) return problem.error.startsWith('That PIN') ? { error: 'The current PIN is not right.' } : problem;
+  if (c.isPin(next)) return { error: 'The new PIN is the same as the current one.' };
+  await query('update settings set pin_hash=$1 where id=1', [hashPin(next, randomBytes(16).toString('hex'), c.secret)]);
+  await startSession((await config())!);
+  return null;
+}
+
+export async function signOutOthers() {
+  await query('update settings set session_epoch=session_epoch+1 where id=1');
+  await startSession((await config())!);
+}
+
+export async function ownerName(): Promise<string> {
+  const [row] = await query('select owner_name as name from settings where id=1');
+  return row?.name ?? process.env.OWNER_NAME?.trim() ?? '';
+}
+
+// The iPhone may open a calendar file in Safari, where he is not signed in. So the link
+// itself carries permission, for one entry (p: a case's promise, h: a court date) and ten minutes.
+export async function calendarToken(kind: 'p' | 'h', id: number) {
+  const c = await config();
+  if (!c) throw new Error('Not set up');
+  const expires = Date.now() + 10 * 60000;
+  return `${kind}${id}-${expires}-${sign(`calendar:${kind}${id}:${expires}`, c)}`;
+}
+
+/** What a calendar link is for, or null when the link is wrong or old. */
+export async function readCalendarToken(token: string) {
+  const m = /^([ph])(\d{1,9})-(\d{13})-([0-9a-f]{64})$/.exec(token);
+  const c = m && (await config());
+  if (!m || !c || !same(m[4], sign(`calendar:${m[1]}${m[2]}:${m[3]}`, c)) || Number(m[3]) < Date.now()) return null;
+  return { kind: m[1] as 'p' | 'h', id: Number(m[2]) };
 }
 
 export async function signOut() {

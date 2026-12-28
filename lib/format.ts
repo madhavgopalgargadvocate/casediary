@@ -23,6 +23,21 @@ export function niceDate(day: string) {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** 0 for Sunday */
+export const weekday = (day: string) => new Date(day + 'T00:00:00Z').getUTCDay();
+export const dayName = (day: string) => DAYS[weekday(day)];
+
+/** "2026-12-28" -> "Mon, 28 Dec 2026" */
+export const longDate = (day: string) => `${dayName(day).slice(0, 3)}, ${niceDate(day)}`;
+
+export const isDay = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  /^(19|20)\d\d-\d\d-\d\d$/.test(v) &&
+  !Number.isNaN(Date.parse(v)) &&
+  new Date(v).toISOString().startsWith(v);
+
 export const monthName = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1];
 
 /** The last n months as YYYY-MM, oldest first. */

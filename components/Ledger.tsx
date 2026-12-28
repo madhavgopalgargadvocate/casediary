@@ -3,19 +3,32 @@
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLink, refresh, setDeleted } from '@/app/actions';
-import { hourNow } from '@/lib/format';
-import type { Case, Payment, Result } from '@/lib/types';
+import { hourNow, longDate, niceDate, rupees } from '@/lib/format';
+import type { Case, Hearing, Kind, Payment, Result } from '@/lib/types';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
-import { CaseSheet, PaymentSheet, PromiseSheet } from './Forms';
+import { CaseSheet, CloseSheet, HearingSheet, NameSheet, PaymentSheet, PinSheet, PromiseSheet } from './Forms';
+import { Diary } from './Diary';
 import { Overview } from './Overview';
-import { HideAmounts, Icon } from './ui';
+import { Settings } from './Settings';
+import { Confirm, HideAmounts, Icon } from './ui';
 
 type Open =
   | { sheet: 'case'; item?: Case }
   | { sheet: 'payment'; of: Case; item?: Payment }
   | { sheet: 'promise'; of: Case }
+  | { sheet: 'hearing'; of?: Case; item?: Hearing; day?: string }
+  | { sheet: 'close'; of: Case; item: Hearing }
+  | { sheet: 'name' }
+  | { sheet: 'pin' }
   | null;
+
+type Ask = { title: string; text: string; action: string; onYes: () => void } | null;
+
+const TABS = { cases: 'Cases', diary: 'Diary', overview: 'Overview', settings: 'Settings' };
+type Tab = keyof typeof TABS;
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 type Toast = { text: string; undo?: () => void; n: number } | null;
 
@@ -24,32 +37,37 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
+export function Ledger({ initial, name }: { initial: Case[]; name: string }) {
   const [cases, setCases] = useState(initial);
+  const [owner, setOwner] = useState(name);
+  const [ask, setAsk] = useState<Ask>(null);
+  const [diaryDay, setDiaryDay] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [toast, setToast] = useState<Toast>(null);
   const [hidden, setHidden] = useState(false);
 
   // The address holds the current screen, so the iPhone's swipe-back works.
   const params = useSearchParams();
-  const tab = params.get('tab') === 'overview' ? 'overview' : 'cases';
+  const asked = params.get('tab') ?? '';
+  const tab: Tab = Object.hasOwn(TABS, asked) ? (asked as Tab) : 'cases';
   const current = cases.find((c) => c.id === Number(params.get('case')));
   const listScroll = useRef(0);
   const pushed = useRef(false);
 
-  const tabUrl = tab === 'overview' ? '/?tab=overview' : '/';
+  const urlOf = (t: Tab) => (t === 'cases' ? '/' : `/?tab=${t}`);
+  const tabUrl = urlOf(tab);
   function openCase(id: number) {
     listScroll.current = window.scrollY;
     pushed.current = true;
-    window.history.pushState(null, '', `${tabUrl}${tab === 'overview' ? '&' : '?'}case=${id}`);
+    window.history.pushState(null, '', `${tabUrl}${tab === 'cases' ? '?' : '&'}case=${id}`);
   }
   function closeCase() {
     if (pushed.current) window.history.back();
     else window.history.replaceState(null, '', tabUrl);
     pushed.current = false;
   }
-  function showTab(next: 'cases' | 'overview') {
-    window.history.replaceState(null, '', next === 'overview' ? '/?tab=overview' : '/');
+  function showTab(next: Tab) {
+    window.history.replaceState(null, '', urlOf(next));
     window.scrollTo(0, 0);
   }
 
@@ -90,11 +108,31 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
     }
   }
 
-  async function remove(kind: 'case' | 'payment', id: number) {
+  function askDelete(kind: Kind, id: number) {
+    const c = cases.find((x) => (kind === 'case' ? x.id === id : [...x.payments, ...x.hearings].some((y) => y.id === id)));
+    const p = kind === 'payment' ? cases.flatMap((x) => x.payments).find((x) => x.id === id) : undefined;
+    const h = kind === 'hearing' ? cases.flatMap((x) => x.hearings).find((x) => x.id === id) : undefined;
+    const back = 'You can bring it back from Settings.';
+    setAsk({
+      action: 'Delete',
+      onYes: () => remove(kind, id),
+      ...(kind === 'case'
+        ? {
+            title: `Delete ${c?.name ?? 'this case'}?`,
+            text: `This also removes its ${count(c?.payments.length ?? 0, 'payment', 'payments')} and ${count(c?.hearings.length ?? 0, 'court date', 'court dates')}. ${back}`,
+          }
+        : p
+          ? { title: 'Delete this payment?', text: `${hidden ? 'The payment' : rupees(p.amount)} received on ${niceDate(p.date)}. ${back}` }
+          : { title: 'Delete this court date?', text: `${h ? longDate(h.date) : ''}. ${back}` }),
+    });
+  }
+
+  async function remove(kind: Kind, id: number) {
+    setAsk(null);
     setOpen(null);
     const error = await send(() => setDeleted(kind, id, true), () => {
       if (kind === 'case') closeCase();
-      say(kind === 'case' ? 'Case deleted' : 'Payment deleted', async () => {
+      say({ case: 'Case deleted', payment: 'Payment deleted', hearing: 'Court date deleted' }[kind], async () => {
         const problem = await send(() => setDeleted(kind, id, false), () => say('Restored'));
         if (problem) say(problem);
       });
@@ -102,13 +140,19 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
     if (error) say(error);
   }
 
-  async function addToCalendar(id: number) {
+  async function addToCalendar(kind: 'promise' | 'hearing', id: number) {
     try {
-      const link = await calendarLink(id);
+      const link = await calendarLink(kind, id);
       if (link) window.location.assign(link);
     } catch {
       say('Could not open the calendar. Check the internet connection.');
     }
+  }
+
+  // The plus button adds what the screen is about.
+  function add() {
+    if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
+    else setOpen({ sheet: 'case' });
   }
 
   const toggleHidden = () => {
@@ -122,11 +166,11 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
     <HideAmounts value={hidden}>
       <header className="topbar">
         {current ? (
-          <button className="text-button" onClick={closeCase}><Icon name="back" />{tab === 'overview' ? 'Overview' : 'Cases'}</button>
+          <button className="text-button" onClick={closeCase}><Icon name="back" />{TABS[tab]}</button>
         ) : (
           <div>
             <p suppressHydrationWarning>{greeting()}{owner && `, ${owner.split(' ')[0]}`}</p>
-            <h1>{tab === 'overview' ? 'Overview' : 'Cases'}</h1>
+            <h1>{TABS[tab]}</h1>
           </div>
         )}
         <span className="topbar-end">
@@ -139,13 +183,23 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
 
       <main>
         {current ? (
-          <CaseDetail item={current}
+          <CaseDetail item={current} owner={owner}
+            onEdit={() => setOpen({ sheet: 'case', item: current })}
+            onDelete={() => askDelete('case', current.id)}
+            onAddHearing={() => setOpen({ sheet: 'hearing', of: current })}
+            onEditHearing={(item) => setOpen({ sheet: 'hearing', of: current, item })}
+            onCloseHearing={(item) => setOpen({ sheet: 'close', of: current, item })}
             onAddPayment={() => setOpen({ sheet: 'payment', of: current })}
             onPromise={() => setOpen({ sheet: 'promise', of: current })}
-            onCalendar={() => addToCalendar(current.id)}
+            onCalendar={addToCalendar}
             onEditPayment={(item) => setOpen({ sheet: 'payment', of: current, item })} />
         ) : tab === 'overview' ? (
           <Overview cases={cases} owner={owner} onOpen={openCase} />
+        ) : tab === 'diary' ? (
+          <Diary cases={cases} picked={diaryDay} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
+            onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
+        ) : tab === 'settings' ? (
+          <Settings owner={owner} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -158,9 +212,15 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
           <button aria-current={tab === 'cases' ? 'page' : undefined} onClick={() => showTab('cases')}>
             <Icon name="cases" />Cases
           </button>
-          <button className="add" onClick={() => setOpen({ sheet: 'case' })} aria-label="New case"><Icon name="plus" size={28} /></button>
+          <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => showTab('diary')}>
+            <Icon name="diary" />Diary
+          </button>
+          <button className="add" onClick={add} aria-label={tab === 'diary' && cases.length ? 'New court date' : 'New case'}><Icon name="plus" size={28} /></button>
           <button aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => showTab('overview')}>
             <Icon name="overview" />Overview
+          </button>
+          <button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => showTab('settings')}>
+            <Icon name="settings" />Settings
           </button>
         </nav>
       )}
@@ -176,7 +236,7 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
 
       {open?.sheet === 'case' && (
         <CaseSheet item={open.item} send={send} onClose={close}
-          onDelete={() => open.item && remove('case', open.item.id)}
+          onDelete={() => open.item && askDelete('case', open.item.id)}
           onSaved={(id) => {
             close();
             say('Case saved');
@@ -185,13 +245,29 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
       )}
       {open?.sheet === 'payment' && (
         <PaymentSheet of={open.of} item={open.item} send={send} onClose={close}
-          onDelete={() => open.item && remove('payment', open.item.id)}
+          onDelete={() => open.item && askDelete('payment', open.item.id)}
           onSaved={() => { close(); say('Payment saved'); }} />
       )}
       {open?.sheet === 'promise' && (
         <PromiseSheet of={open.of} send={send} onClose={close}
           onSaved={() => { close(); say('Promised date saved'); }} />
       )}
+      {open?.sheet === 'hearing' && (
+        <HearingSheet cases={cases} of={open.of} item={open.item} day={open.day} send={send} onClose={close}
+          onDelete={() => open.item && askDelete('hearing', open.item.id)}
+          onSaved={() => { close(); say('Court date saved'); }} />
+      )}
+      {open?.sheet === 'close' && (
+        <CloseSheet cases={cases} of={open.of} item={open.item} send={send} onClose={close}
+          onSaved={(next) => { close(); say(next ? `Next date ${longDate(next)}` : 'Saved'); }} />
+      )}
+      {open?.sheet === 'name' && (
+        <NameSheet name={owner} onClose={close} onSaved={(n) => { setOwner(n); close(); say('Name saved'); }} />
+      )}
+      {open?.sheet === 'pin' && (
+        <PinSheet onClose={close} onSaved={() => { close(); say('PIN changed'); }} />
+      )}
+      {ask && <Confirm {...ask} onNo={() => setAsk(null)} />}
     </HideAmounts>
   );
 }

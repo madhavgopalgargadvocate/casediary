@@ -1,7 +1,6 @@
 'use client';
 
 import { useContext, useState } from 'react';
-import { logout } from '@/app/actions';
 import { addDays, daysBetween, inWords, lastMonths, monthName, niceDate, promiseWhen, rupees, shortRupees, today } from '@/lib/format';
 import { reminderLink } from '@/lib/share';
 import type { Case } from '@/lib/types';
@@ -147,11 +146,6 @@ export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: strin
           </ul>
         </section>
       )}
-
-      <div className="actions">
-        <a className="button quiet" href="/api/export" download><Icon name="download" size={20} />Download for Excel</a>
-        <button className="button quiet" onClick={() => logout()}>Lock</button>
-      </div>
     </>
   );
 }

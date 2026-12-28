@@ -1,11 +1,11 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { calendarToken, isSignedIn, signIn, signOut } from '@/lib/auth';
-import { getCases } from '@/lib/data';
+import { calendarToken, isSignedIn, setPin, signIn, signOut, signOutOthers } from '@/lib/auth';
+import { getCases, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
-import { today } from '@/lib/format';
-import type { Result } from '@/lib/types';
+import { isDay, today } from '@/lib/format';
+import type { Done, Kind, Result } from '@/lib/types';
 
 const MAX = 999999999999; // fits numeric(14,2)
 
@@ -20,12 +20,7 @@ function amount(v: unknown, label: string) {
 }
 
 function date(v: unknown) {
-  const ok =
-    typeof v === 'string' &&
-    /^(19|20)\d\d-\d\d-\d\d$/.test(v) &&
-    !Number.isNaN(Date.parse(v)) &&
-    new Date(v).toISOString().startsWith(v);
-  if (!ok) throw new Invalid('Choose a date.');
+  if (!isDay(v)) throw new Invalid('Choose a date.');
   return v;
 }
 
@@ -135,16 +130,98 @@ export async function savePromise(caseId: number, promised: string | null) {
   );
 }
 
-/** A short-lived link to the calendar file for a promised date */
-export async function calendarLink(caseId: number) {
+type HearingInput = {
+  id?: number;
+  key: string;
+  caseId: number;
+  date: string;
+  court: string;
+  purpose: string;
+  /** Changed only on a date that is already closed */
+  outcome: string;
+};
+
+export async function saveHearing(input: HearingInput) {
+  return run(async () => {
+    const values = [date(input.date), text(input.court, 200), text(input.purpose, 200)];
+    if (input.id !== undefined)
+      return found(
+        await query(
+          `update hearings set hearing_date=$1::date, court=$2, purpose=$3,
+             outcome=case when closed then $4::text else outcome end, updated_at=now()
+           where id=$5 and deleted_at is null returning id`,
+          [...values, text(input.outcome, 2000), whole(input.id)],
+        ),
+      );
+    return found(
+      await query(
+        `insert into hearings (hearing_date, court, purpose, client_key, case_id)
+         select $1::date,$2::text,$3::text,$4::uuid,id from cases where id=$5 and deleted_at is null
+         on conflict (client_key) do update set client_key=excluded.client_key returning id`,
+        [...values, key(input.key), whole(input.caseId)],
+      ),
+    );
+  });
+}
+
+type CloseInput = { id: number; key: string; outcome: string; next: string | null; purpose: string };
+
+/** Writes what happened and enters the next date, both or neither. */
+export async function closeHearing(input: CloseInput) {
+  return run(async () =>
+    found(
+      await query(
+        `with done as (
+           update hearings set outcome=$1, closed=true, updated_at=now()
+           where id=$2 and deleted_at is null returning id, case_id, court
+         ), following as (
+           insert into hearings (case_id, court, hearing_date, purpose, client_key)
+           select case_id, court, $3::date, $4::text, $5::uuid from done where $3::date is not null
+           on conflict (client_key) do nothing
+         )
+         select id from done`,
+        [text(input.outcome, 2000), whole(input.id), dateOrNone(input.next), text(input.purpose, 200), key(input.key)],
+      ),
+    ),
+  );
+}
+
+export async function listDeleted() {
   if (!(await isSignedIn())) redirect('/login');
-  return `/api/calendar/${calendarToken(whole(caseId))}/promise.ics`;
+  return getDeleted();
+}
+
+export async function saveName(name: string): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  const clean = text(name, 80);
+  if (!clean) return { ok: false, error: 'Enter your name.' };
+  await query('update settings set owner_name=$1 where id=1', [clean]);
+  return { ok: true };
+}
+
+export async function changePin(current: string, next: string): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  const error = await setPin(String(current), String(next));
+  return error ? { ok: false, error: error.error } : { ok: true };
+}
+
+export async function endOtherSessions(): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  await signOutOthers();
+  return { ok: true };
+}
+
+/** A short-lived link to the calendar file for a promised date or a court date */
+export async function calendarLink(kind: 'promise' | 'hearing', id: number) {
+  if (!(await isSignedIn())) redirect('/login');
+  return `/api/calendar/${await calendarToken(kind === 'hearing' ? 'h' : 'p', whole(id))}/event.ics`;
 }
 
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */
-export async function setDeleted(kind: 'case' | 'payment', id: number, deleted: boolean) {
+export async function setDeleted(kind: Kind, id: number, deleted: boolean) {
   return run(async () => {
-    const table = kind === 'case' ? 'cases' : 'payments';
+    const table = { case: 'cases', payment: 'payments', hearing: 'hearings' }[kind];
+    if (!table) throw new Invalid('That entry was not found.');
     found(
       await query(
         `update ${table} set deleted_at = case when $2::boolean then now() end where id=$1 returning id`,

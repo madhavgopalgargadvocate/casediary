@@ -5,7 +5,9 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Cases:** serial no., name, date, total, received, pending and description. Open a case to add dated payments.
 - **Promised date:** set the day a client promised to pay. Late promises and the next 7 days show in Overview.
   **Add to iPhone Calendar** creates an event at 10:00 am India time on that day.
-- **Overview:** total pending, this month's receipts, a six-month chart, who has waited longest, and an Excel download.
+- **Diary:** court dates on a month calendar, today's list, dates still to be updated, and the next date after court.
+- **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.
+- **Settings:** name, PIN, sign out other devices, Excel downloads and recently deleted entries.
 
 ## Run on your computer
 
@@ -31,7 +33,8 @@ On the iPhone, open the address in Safari, tap Share, then **Add to Home Screen*
 
 ## Good to know
 
-- Changing `APP_PIN` and redeploying signs out every device.
+- `APP_PIN` is the first PIN. Once it is changed in Settings, the new one is kept (hashed) in the database.
+- Forgotten PIN: run `update settings set pin_hash = null` in the Neon SQL editor. `APP_PIN` then works again.
 - Five wrong PINs lock the PIN screen for 15 minutes.
-- Deleted entries are only hidden (`deleted_at`), so they can be recovered from the database.
+- Deleted entries are only hidden (`deleted_at`), and can be restored from Settings.
 - `npm run build`, then `npm run test:e2e`, tests the whole app in Chrome on a separate throwaway database.

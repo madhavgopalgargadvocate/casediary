@@ -14,6 +14,14 @@ const cases: [string, number, number, string, [number, number, string][]][] = [
   ['Bansal Steel Notice', 9, 310000, 'Notice sent, reply awaited', []],
 ];
 
+// Court dates: [days from now, court, purpose, what happened][]
+const dates: Record<string, [number, string, string, string][]> = {
+  'Sharma Property Dispute': [[-34, 'District Court, Room 4', 'Evidence', 'Two witnesses heard'], [0, 'District Court, Room 4', 'Arguments', '']],
+  'Mehta Textiles Recovery': [[-1, 'Commercial Court', 'Reply', '']],
+  'Gupta Builders Agreement': [[1, 'High Court, Court 12', 'Order', '']],
+  'Khan Partnership Matter': [[0, 'District Court, Room 7', 'Appearance', ''], [9, 'District Court, Room 7', 'Evidence', '']],
+};
+
 export async function seedDemo(query: Query) {
   const [{ n }] = await query('select count(*)::int as n from cases');
   if (n) return;
@@ -26,6 +34,12 @@ export async function seedDemo(query: Query) {
     );
     if (name in promises)
       await query('update cases set promised_on=$1::date where id=$2', [addDays(now, promises[name]), id]);
+    for (const [when, court, purpose, outcome] of dates[name] ?? [])
+      await query(
+        `insert into hearings (client_key, case_id, hearing_date, court, purpose, outcome, closed)
+         values ($1,$2,$3::date,$4,$5,$6::text,$6::text <> '')`,
+        [randomUUID(), id, addDays(now, when), court, purpose, outcome],
+      );
     for (const [amount, paidAgo, note] of payments)
       await query(
         'insert into payments (client_key, case_id, amount, paid_on, note) values ($1,$2,$3,$4::date,$5)',

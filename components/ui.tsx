@@ -42,6 +42,11 @@ const paths = {
   check: 'M5 12.500l4.500 4.500L19 7.500',
   chat: 'M4 20l1.300-4A8 8 0 1 1 8.200 18.800z',
   calendar: 'M5 6h14v14H5zM5 10.500h14M9 3.500V8M15 3.500V8',
+  diary: 'M5 5.500h14V20H5zM5 10h14M9 3v4M15 3v4M9 14.500l2 2 4-4',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  edit: 'M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500',
+  trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.500 11v5.500M13.500 11v5.500',
+  forward: 'M9 5l7 7-7 7',
   download: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14',
 };
 
@@ -99,6 +104,24 @@ export function Sheet(props: {
           {props.children}
         </div>
       </form>
+    </dialog>
+  );
+}
+
+/** Asks before something is removed or ended. */
+export function Confirm(props: { title: string; text: string; action: string; onYes: () => void; onNo: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+    ref.current?.focus();
+  }, []);
+  return (
+    <dialog ref={ref} className="confirm" role="alertdialog" tabIndex={-1} aria-labelledby="confirm-title"
+      aria-describedby="confirm-text" onCancel={(e) => { e.preventDefault(); props.onNo(); }}>
+      <h2 id="confirm-title">{props.title}</h2>
+      <p id="confirm-text">{props.text}</p>
+      <button className="button" onClick={props.onYes}>{props.action}</button>
+      <button className="button quiet" onClick={props.onNo}>Cancel</button>
     </dialog>
   );
 }
