@@ -1,4 +1,4 @@
-import { readCalendarToken } from '@/lib/auth';
+import { readLinkToken } from '@/lib/auth';
 import { getCases } from '@/lib/data';
 import { rupees } from '@/lib/format';
 
@@ -52,7 +52,7 @@ function event(e: { uid: string; day: string; title: string; place?: string; not
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ token: string }> }) {
-  const target = await readCalendarToken((await params).token);
+  const target = await readLinkToken((await params).token);
   const cases = target ? await getCases() : [];
   const link = (id: number) => `${new URL(request.url).origin}/?case=${id}`;
   let lines: string[] | undefined;

@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { changePin, closeHearing, saveCase, saveHearing, saveName, savePayment, savePromise } from '@/app/actions';
-import { addDays, dayName, groupDigits, longDate, parseAmount, rupees, today, weekday } from '@/lib/format';
-import type { Case, Done, Hearing, Payment, Result } from '@/lib/types';
+import { useEffect, useState } from 'react';
+import { changePin, closeHearing, fileLink, renameFile, saveCase, saveHearing, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
+import { findNextDate } from '@/lib/ecourts';
+import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
+import { receiptLink } from '@/lib/share';
+import type { Case, CaseFile, Done, Hearing, Payment, Result } from '@/lib/types';
 import { AmountField, Field, Icon, Sheet } from './ui';
 
 /** A random UUID. crypto.randomUUID is missing on plain http, such as a preview over Wi-Fi. */
-function newKey() {
+export function newKey() {
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 15) | 64;
   b[8] = (b[8] & 63) | 128;
@@ -57,18 +59,23 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
   );
 }
 
-export function CaseSheet({ item, onSaved, ...p }: Common & { item?: Case; onSaved: (id?: number) => void }) {
+export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case; more?: boolean; onSaved: (id?: number) => void }) {
   const [key] = useState(newKey);
   const [name, setName] = useState(item?.name ?? '');
-  const [total, setTotal] = useState(item ? groupDigits(String(item.total)) : '');
+  const [total, setTotal] = useState(item ? amountText(item.total) : '');
   const [date, setDate] = useState(item?.date ?? today());
   const [description, setDescription] = useState(item?.description ?? '');
+  const [clientName, setClientName] = useState(item?.clientName ?? '');
+  const [mobile, setMobile] = useState(item ? showMobile(item.mobile) : '');
+  const [caseNo, setCaseNo] = useState(item?.caseNo ?? '');
+  const [cnr, setCnr] = useState(item?.cnr ?? '');
+  const [showMore] = useState(more || !!(item?.clientName || item?.mobile || item?.caseNo || item?.cnr));
 
   async function save() {
     if (!name.trim()) return 'Enter the case name.';
     if (!(parseAmount(total) > 0)) return 'Enter the total amount.';
     if (!date) return 'Choose a date.';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: parseAmount(total), description }), onSaved);
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: parseAmount(total), description, clientName, mobile, caseNo, cnr }), onSaved);
   }
 
   return (
@@ -84,14 +91,38 @@ export function CaseSheet({ item, onSaved, ...p }: Common & { item?: Case; onSav
       <Field label="Description (optional)">
         <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
       </Field>
+      {/* Closed for a new case, so adding one stays quick */}
+      <details open={showMore}>
+        <summary>Client and court details</summary>
+        <Field label="Client name">
+          <input value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
+        </Field>
+        <Field label="Client mobile" hint="WhatsApp messages then open in this client’s chat.">
+          <input type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={30} autoComplete="off" />
+        </Field>
+        <Field label="Case no.">
+          <input value={caseNo} onChange={(e) => setCaseNo(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
+        </Field>
+        <Field label="CNR no." hint="16 letters and digits, for checking the case on eCourts.">
+          <input value={cnr} onChange={(e) => setCnr(e.target.value.toUpperCase())} maxLength={40} autoComplete="off"
+            autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done" />
+        </Field>
+      </details>
       {item && <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete case</button>}
     </Sheet>
   );
 }
 
-export function PaymentSheet({ of, item, onSaved, ...p }: Common & { of: Case; item?: Payment; onSaved: () => void }) {
+export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common & {
+  of: Case;
+  item?: Payment;
+  /** Amount to begin with, after a UPI payment */
+  start?: number;
+  owner: string;
+  onSaved: (paid: { amount: number; date: string; note: string }, pending: number) => void;
+}) {
   const [key] = useState(newKey);
-  const [amount, setAmount] = useState(item ? groupDigits(String(item.amount)) : '');
+  const [amount, setAmount] = useState(item || start ? amountText(item?.amount ?? start ?? 0) : '');
   const [date, setDate] = useState(item?.date ?? today());
   const [note, setNote] = useState(item?.note ?? '');
   // A day that has come is taken as kept by this payment. A later one stays.
@@ -108,7 +139,8 @@ export function PaymentSheet({ of, item, onSaved, ...p }: Common & { of: Case; i
     if (!date) return 'Choose a date.';
     if (date > today()) return 'This date is in the future.';
     if (asksNext && next && next < today()) return 'The next promised date has already passed.';
-    return p.send(() => savePayment({ id: item?.id, key, caseId: of.id, amount: typed, date, note, promised: (asksNext && next) || null }), onSaved);
+    return p.send(() => savePayment({ id: item?.id, key, caseId: of.id, amount: typed, date, note, promised: (asksNext && next) || null }),
+      () => onSaved({ amount: typed, date, note: note.trim() }, Math.max(0, Math.round((due - typed) * 100) / 100)));
   }
 
   return (
@@ -116,7 +148,7 @@ export function PaymentSheet({ of, item, onSaved, ...p }: Common & { of: Case; i
       <p className="sheet-context">{of.name}</p>
       <AmountField label="Amount received" value={amount} onChange={setAmount} autoFocus={!item}>
         {due > 0 && typed !== due && extra < 0 && (
-          <button type="button" className="chip" onClick={() => setAmount(groupDigits(String(due)))}>
+          <button type="button" className="chip" onClick={() => setAmount(amountText(due))}>
             Full pending {rupees(due)}
           </button>
         )}
@@ -130,6 +162,11 @@ export function PaymentSheet({ of, item, onSaved, ...p }: Common & { of: Case; i
           placeholder="Cash, UPI, cheque number" enterKeyHint="done" />
       </Field>
       {asksNext && <PromiseField label="Next payment promised on (optional)" value={next} onChange={setNext} />}
+      {item && (
+        <a className="button quiet" href={receiptLink(of, item, of.pending, owner)} target="_blank" rel="noreferrer">
+          <Icon name="chat" size={20} />Send receipt
+        </a>
+      )}
       {item && <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete payment</button>}
     </Sheet>
   );
@@ -176,6 +213,8 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
   const [court, setCourt] = useState(item?.court ?? of?.hearings[0]?.court ?? '');
   const [purpose, setPurpose] = useState(item?.purpose ?? '');
   const [outcome, setOutcome] = useState(item?.outcome ?? '');
+  const [pasted, setPasted] = useState('');
+  const fromText = pasted ? findNextDate(pasted, today()) : null;
 
   async function save() {
     if (!caseId) return 'Choose the case.';
@@ -199,10 +238,22 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
           </select>
         </Field>
       )}
+      {of?.cnr && !item && (
+        <Field label="Paste the eCourts SMS to find the date (optional)" hint={pasted && (
+          fromText ? <span className="words">Found {longDate(fromText)}. Please check it.</span>
+            : <span className="warn">No coming date found in this text.</span>
+        )}>
+          <textarea rows={2} value={pasted} onChange={(e) => {
+            setPasted(e.target.value);
+            const day = findNextDate(e.target.value, today());
+            if (day) setDate(day);
+          }} />
+        </Field>
+      )}
       <Field label="Court date" hint={date && <DayHint day={date} cases={cases} except={item?.id} />}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label="Court and case no. (optional)">
+      <Field label="Court (optional)">
         <input value={court} onChange={(e) => setCourt(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
       </Field>
       <PurposeField label="Purpose (optional)" value={purpose} onChange={setPurpose} />
@@ -308,6 +359,108 @@ export function PinSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (
       {field('New PIN (6 digits)', next, setNext, 'new-password')}
       {field('New PIN again', again, setAgain, 'new-password')}
       <p className="words">Other phones and computers will need the new PIN.</p>
+    </Sheet>
+  );
+}
+
+export function UpiSheet({ upi, onClose, onSaved }: { upi: string; onClose: () => void; onSaved: (upi: string) => void }) {
+  const [value, setValue] = useState(upi);
+  return (
+    <Sheet title="UPI ID" onClose={onClose} onSave={() => settle(() => saveUpi(value), () => onSaved(value.trim()))}>
+      <Field label="Your UPI ID" hint="Used for the payment QR code and in WhatsApp reminders. Check it carefully: money goes to this ID.">
+        <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={300} autoComplete="off" autoCapitalize="none"
+          autoCorrect="off" spellCheck={false} inputMode="email" placeholder="name@okhdfcbank" autoFocus enterKeyHint="done" />
+      </Field>
+    </Sheet>
+  );
+}
+
+/** A QR code the client scans with any UPI app. */
+export function CollectSheet({ of, upi, name, onClose, onReceived }: {
+  of: Case;
+  upi: string;
+  name: string;
+  onClose: () => void;
+  onReceived: (amount: number) => void;
+}) {
+  const [amount, setAmount] = useState(amountText(of.pending));
+  const [qr, setQr] = useState('');
+  const value = parseAmount(amount) || 0;
+
+  useEffect(() => {
+    let live = true;
+    const link = `upi://pay?pa=${upi}&pn=${encodeURIComponent(name || 'Payment')}&am=${value.toFixed(2)}&cu=INR&tn=${encodeURIComponent(of.name.slice(0, 50))}`;
+    if (!value) setQr('');
+    else
+      import('qrcode').then((q) => q.toDataURL(link, { margin: 2, width: 640, errorCorrectionLevel: 'M' }))
+        .then((url) => live && setQr(url), () => live && setQr(''));
+    return () => { live = false; };
+  }, [value, upi, name, of.name]);
+
+  return (
+    <Sheet title="UPI payment" saveLabel="Received" onClose={onClose}
+      onSave={async () => { if (!value) return 'Enter the amount.'; onReceived(value); return null; }}>
+      <p className="sheet-context">{of.name}</p>
+      <AmountField label="Amount" value={amount} onChange={setAmount}>
+        {value > 100000 && <span className="warn">Many banks allow only ₹1 lakh at a time by UPI</span>}
+      </AmountField>
+      <div className="qr">
+        {qr ? <img src={qr} alt={`UPI QR code for ${rupees(value)} to ${upi}`} /> : <span>Enter an amount</span>}
+        <b>{upi}</b>
+      </div>
+      <p className="words">The app cannot see the payment. Check your bank message, then tap Received.</p>
+    </Sheet>
+  );
+}
+
+export function FileSheet({ file, onSaved, ...p }: Common & { file: CaseFile; onSaved: () => void }) {
+  const [name, setName] = useState(file.name);
+  const [link, setLink] = useState('');
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [preview, setPreview] = useState('');
+  const [failed, setFailed] = useState(false);
+  const photo = file.type === 'image/jpeg';
+
+  // Loaded at once, because the iPhone opens its share menu only right after a tap.
+  useEffect(() => {
+    let live = true;
+    let url = '';
+    (async () => {
+      const path = await fileLink(file.id);
+      if (!path) throw new Error('gone');
+      const r = await fetch(path);
+      if (!r.ok) throw new Error(String(r.status));
+      const data = await r.blob();
+      if (!live) return;
+      setLink(path);
+      setBlob(data);
+      if (photo) setPreview((url = URL.createObjectURL(data)));
+    })().catch(() => live && setFailed(true));
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [file.id, photo]);
+
+  const full = blob && new File([blob], name.replace(/[\\/:*?"<>|]/g, ' ').replace(/\.(jpe?g|pdf)$/i, '') + (photo ? '.jpg' : '.pdf'), { type: file.type });
+  const canShare = !!full && typeof navigator.canShare === 'function' && navigator.canShare({ files: [full] });
+
+  return (
+    <Sheet title={photo ? 'Photo' : 'PDF'} onClose={p.onClose}
+      onSave={async () => (name.trim() ? p.send(() => renameFile(file.id, name), onSaved) : 'Enter a name for the file.')}>
+      <Field label="Name" hint={`${fileSize(file.size)} · Added ${niceDate(file.date)}`}>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" enterKeyHint="done" />
+      </Field>
+      {preview && <img className="preview" src={preview} alt={file.name} />}
+      {failed ? <p className="warn">Could not load the file. Check the internet connection and open it again.</p> : !blob && <p className="words">Loading…</p>}
+      {link && (
+        <div className="pair">
+          <a className="button quiet" href={link} target="_blank" rel="noreferrer"><Icon name="file" size={20} />Open</a>
+          {canShare && (
+            <button type="button" className="button quiet" onClick={() => navigator.share({ files: [full] }).catch(() => {})}>
+              <Icon name="share" size={20} />Share
+            </button>
+          )}
+        </div>
+      )}
+      <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete file</button>
     </Sheet>
   );
 }

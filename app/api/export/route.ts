@@ -1,6 +1,6 @@
 import { isSignedIn } from '@/lib/auth';
 import { getCases } from '@/lib/data';
-import { today } from '@/lib/format';
+import { showMobile, today } from '@/lib/format';
 import type { Case } from '@/lib/types';
 
 // Quotes every cell, and stops Excel from running text that looks like a formula.
@@ -18,15 +18,16 @@ const courtDates = (cases: Case[]): Row[] => [
 
 function payments(cases: Case[]) {
   const rows: Row[] = [
-    ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Promised date', 'Payment date', 'Payment amount', 'Payment note'],
+    ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Promised date', 'Payment date', 'Payment amount', 'Payment note', 'Client', 'Mobile', 'Case no.', 'CNR'],
   ];
   for (const c of [...cases].reverse()) {
     const start = [c.id, c.name, c.date, c.total, c.received, c.pending, c.description, c.promised ?? ''];
     const payments = [...c.payments].reverse();
-    if (!payments.length) rows.push([...start, '', '', '']);
+    const client = [c.clientName, showMobile(c.mobile), c.caseNo, c.cnr];
+    if (!payments.length) rows.push([...start, '', '', '', ...client]);
     // Case totals sit on the first line only, so adding up a column in Excel stays correct.
     payments.forEach((p, i) =>
-      rows.push([...(i ? [c.id, c.name, '', '', '', '', '', ''] : start), p.date, p.amount, p.note]),
+      rows.push([...(i ? [c.id, c.name, '', '', '', '', '', ''] : start), p.date, p.amount, p.note, ...(i ? ['', '', '', ''] : client)]),
     );
   }
   return rows;

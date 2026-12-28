@@ -46,6 +46,11 @@ const paths = {
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   edit: 'M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500',
   trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.500 11v5.500M13.500 11v5.500',
+  phone: 'M6 4h3l1.500 4.500L8.500 10a11 11 0 0 0 5.500 5.500l1.500-2L20 15v3a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z',
+  file: 'M7 3.500h7l4 4V20.500H7zM14 3.500V8h4',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM18 18h2v2h-2zM18.500 14H20M14 19.500V20',
+  share: 'M12 15V4M8 7.500L12 3.500l4 4M6 11H5v9.500h14V11h-1',
+  copy: 'M8 8h11v12H8zM5 16V4h11',
   forward: 'M9 5l7 7-7 7',
   download: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14',
 };
@@ -64,6 +69,7 @@ export function Sheet(props: {
   title: string;
   onClose: () => void;
   onSave: () => Promise<string | null>;
+  saveLabel?: string;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -97,7 +103,7 @@ export function Sheet(props: {
         <header>
           <button type="button" className="text-button" onClick={props.onClose} disabled={busy}>Cancel</button>
           <h2 id="sheet-title">{props.title}</h2>
-          <button type="submit" className="text-button strong" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="submit" className="text-button strong" disabled={busy}>{busy ? 'Saving…' : props.saveLabel ?? 'Save'}</button>
         </header>
         <div className="sheet-body">
           <p className="form-error" role="alert">{error}</p>

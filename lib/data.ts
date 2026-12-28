@@ -1,7 +1,7 @@
 import 'server-only';
 import { query } from './db';
 import { niceDate, rupees } from './format';
-import type { Case, Deleted, Hearing, Payment } from './types';
+import type { Case, CaseFile, Deleted, Hearing, Payment } from './types';
 
 function group<T extends { caseId: number }>(rows: T[]) {
   const map = new Map<number, T[]>();
@@ -24,8 +24,11 @@ export async function getDeleted(): Promise<Deleted[]> {
     union all
     select 'hearing', h.id, c.name, null, h.hearing_date::text, h.deleted_at
       from hearings h join cases c on c.id=h.case_id where h.deleted_at is not null and c.deleted_at is null
+    union all
+    select 'file', f.id, f.name, null, (f.created_at at time zone 'Asia/Kolkata')::date::text, f.deleted_at
+      from files f join cases c on c.id=f.case_id where f.deleted_at is not null and c.deleted_at is null
     order by deleted_at desc limit 50`);
-  const names = { case: 'Case', payment: 'Payment', hearing: 'Court date' };
+  const names = { case: 'Case', payment: 'Payment', hearing: 'Court date', file: 'File' };
   return rows.map((r) => ({
     kind: r.kind,
     id: r.id,
@@ -35,16 +38,21 @@ export async function getDeleted(): Promise<Deleted[]> {
 }
 
 export async function getCases(): Promise<Case[]> {
-  const [cases, payments, hearings] = await Promise.all([
+  const [cases, payments, hearings, files] = await Promise.all([
     query(`select id, name, case_date::text as date, total_amount::float8 as total, description,
-                  promised_on::text as promised
+                  promised_on::text as promised, client_name as "clientName", client_mobile as mobile,
+                  case_no as "caseNo", cnr
            from cases where deleted_at is null order by id desc`),
     query(`select id, case_id as "caseId", amount::float8 as amount, paid_on::text as date, note
            from payments where deleted_at is null order by paid_on desc, id desc`),
     query(`select id, case_id as "caseId", hearing_date::text as date, court, purpose, outcome, closed
            from hearings where deleted_at is null order by hearing_date desc, id desc`),
+    query(`select id, case_id as "caseId", name, type, size,
+                  (created_at at time zone 'Asia/Kolkata')::date::text as date
+           from files where deleted_at is null order by id desc`),
   ]);
   const paymentsOf = group(payments as Payment[]);
+  const filesOf = group(files as CaseFile[]);
   const hearingsOf = group(hearings as Hearing[]);
   return cases.map((c) => {
     const list = paymentsOf.get(c.id) ?? [];
@@ -52,6 +60,7 @@ export async function getCases(): Promise<Case[]> {
     return {
       ...c,
       payments: list,
+      files: filesOf.get(c.id) ?? [],
       hearings: hearingsOf.get(c.id) ?? [],
       received,
       pending: Math.max(0, Math.round((c.total - received) * 100) / 100),

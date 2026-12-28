@@ -6,6 +6,10 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Promised date:** set the day a client promised to pay. Late promises and the next 7 days show in Overview.
   **Add to iPhone Calendar** creates an event at 10:00 am India time on that day.
 - **Diary:** court dates on a month calendar, today's list, dates still to be updated, and the next date after court.
+- **Client and court:** client mobile (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
+- **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
+- **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
+- **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
 - **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.
 - **Settings:** name, PIN, sign out other devices, Excel downloads and recently deleted entries.
 
@@ -26,7 +30,8 @@ Then open http://localhost:3000
 1. Push this folder to a **private** GitHub repository.
 2. In Vercel, import the repository.
 3. In the Vercel project, open Storage and connect a Neon database. This adds `DATABASE_URL`.
-4. Add `APP_PIN`, `SESSION_SECRET` and `OWNER_NAME` under Environment Variables. Do not add `DEMO_DATA`.
+   Also create a **private** Blob store there for photos and papers.
+4. Add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` for alerts (see `.env.example`). Also add `APP_PIN`, `SESSION_SECRET` and `OWNER_NAME` under Environment Variables. Do not add `DEMO_DATA`.
 5. Redeploy. The tables are created during the build.
 
 On the iPhone, open the address in Safari, tap Share, then **Add to Home Screen**.
@@ -36,5 +41,6 @@ On the iPhone, open the address in Safari, tap Share, then **Add to Home Screen*
 - `APP_PIN` is the first PIN. Once it is changed in Settings, the new one is kept (hashed) in the database.
 - Forgotten PIN: run `update settings set pin_hash = null` in the Neon SQL editor. `APP_PIN` then works again.
 - Five wrong PINs lock the PIN screen for 15 minutes.
+- Deleted files are erased after 30 days, by the same 8 pm job (`vercel.json`).
 - Deleted entries are only hidden (`deleted_at`), and can be restored from Settings.
 - `npm run build`, then `npm run test:e2e`, tests the whole app in Chrome on a separate throwaway database.

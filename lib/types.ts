@@ -12,6 +12,9 @@ export type Hearing = {
   closed: boolean;
 };
 
+/** A photo or PDF kept with a case */
+export type CaseFile = { id: number; caseId: number; name: string; type: string; size: number; date: string };
+
 export type Case = {
   /** Also the serial number shown in the app. Never reused. */
   id: number;
@@ -21,15 +24,23 @@ export type Case = {
   description: string;
   /** The day the next payment is promised, or null */
   promised: string | null;
+  clientName: string;
+  /** Digits with the country code, such as 919876543210, or empty */
+  mobile: string;
+  caseNo: string;
+  /** 16 letters and digits, or empty */
+  cnr: string;
   payments: Payment[];
   /** Latest date first */
   hearings: Hearing[];
+  /** Newest first */
+  files: CaseFile[];
   received: number;
   pending: number;
 };
 
 export type Deleted = { kind: Kind; id: number; title: string; detail: string };
-export type Kind = 'case' | 'payment' | 'hearing';
+export type Kind = 'case' | 'payment' | 'hearing' | 'file';
 
 export type Done = { ok: true } | { ok: false; error: string };
 export type Result = { ok: true; cases: Case[]; id?: number } | { ok: false; error: string };

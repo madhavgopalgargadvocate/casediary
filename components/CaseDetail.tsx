@@ -1,8 +1,10 @@
 'use client';
 
-import { longDate, niceDate, promiseWhen, today } from '@/lib/format';
+import { useState } from 'react';
+import { ECOURTS_SITE, smsLink } from '@/lib/ecourts';
+import { fileSize, longDate, niceDate, promiseWhen, showMobile, today } from '@/lib/format';
 import { hearingLink, statementLink } from '@/lib/share';
-import type { Case, Hearing, Payment } from '@/lib/types';
+import type { Case, CaseFile, Hearing, Payment } from '@/lib/types';
 import { HeroAmount, Icon, Meter, Money } from './ui';
 
 export function CaseDetail({ item: c, owner, ...on }: {
@@ -16,9 +18,16 @@ export function CaseDetail({ item: c, owner, ...on }: {
   onEditHearing: (h: Hearing) => void;
   onCloseHearing: (h: Hearing) => void;
   onEdit: () => void;
+  onEditDetails: () => void;
+  onCollect: () => void;
+  onAddFiles: (files: File[]) => Promise<void>;
+  onOpenFile: (f: CaseFile) => void;
+  say: (text: string) => void;
   onDelete: () => void;
 }) {
   const now = today();
+  const [adding, setAdding] = useState(false);
+  const hasDetails = !!(c.clientName || c.mobile || c.caseNo || c.cnr);
   return (
     <>
       <section className="hero">
@@ -62,6 +71,52 @@ export function CaseDetail({ item: c, owner, ...on }: {
           </ul>
         </section>
       )}
+      <section className="block">
+        <h2>Client and court</h2>
+        <ul className="rows">
+          {hasDetails ? (
+            <>
+              {(c.clientName || c.mobile) && (
+                <li>
+                  <button onClick={on.onEditDetails}>
+                    <span><b>{c.clientName || 'Client'}</b><small>{showMobile(c.mobile) || 'Mobile not added'}</small></span>
+                    <span className="end"><Icon name="edit" size={18} /></span>
+                  </button>
+                  {c.mobile && (
+                    <div className="chips row-chips">
+                      <a className="chip" href={`tel:+${c.mobile}`}><Icon name="phone" size={18} />Call</a>
+                      <a className="chip" href={`https://wa.me/${c.mobile}`} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Chat</a>
+                    </div>
+                  )}
+                </li>
+              )}
+              {(c.caseNo || c.cnr) && (
+                <li>
+                  <button onClick={on.onEditDetails}>
+                    <span><b>{c.caseNo || 'Court case'}</b><small>{c.cnr ? `CNR ${c.cnr}` : 'CNR not added'}</small></span>
+                    <span className="end"><Icon name="edit" size={18} /></span>
+                  </button>
+                  {c.cnr && (
+                    <div className="chips row-chips">
+                      <a className="chip" href={smsLink(c.cnr)}><Icon name="chat" size={18} />Status by SMS</a>
+                      <a className="chip" href={ECOURTS_SITE} target="_blank" rel="noreferrer" onClick={() => {
+                        navigator.clipboard?.writeText(c.cnr).then(() => on.say('CNR copied. Paste it on eCourts.'), () => {});
+                      }}><Icon name="copy" size={18} />Copy and open eCourts</a>
+                    </div>
+                  )}
+                </li>
+              )}
+            </>
+          ) : (
+            <li>
+              <button onClick={on.onEditDetails}>
+                <span className="when">Add client mobile and CNR</span>
+                <span className="end"><Icon name="plus" size={20} /></span>
+              </button>
+            </li>
+          )}
+        </ul>
+      </section>
       {c.description && (
         <section className="block">
           <h2>Description</h2>
@@ -69,7 +124,10 @@ export function CaseDetail({ item: c, owner, ...on }: {
         </section>
       )}
       <section className="block">
-        <h2>Payments received</h2>
+        <div className="heading">
+          <h2>Payments received</h2>
+          {c.pending > 0 && <button className="chip" onClick={on.onCollect}><Icon name="qr" size={18} />UPI QR</button>}
+        </div>
         {c.payments.length ? (
           <ul className="rows">
             {c.payments.map((p) => (
@@ -118,6 +176,38 @@ export function CaseDetail({ item: c, owner, ...on }: {
           </ul>
         ) : (
           <p className="nothing">No court date yet.</p>
+        )}
+      </section>
+
+      <section className="block">
+        <div className="heading">
+          <h2>Photos and papers</h2>
+          <label className={adding ? 'chip busy' : 'chip'}>
+            <input type="file" className="sr" multiple accept="image/*,application/pdf" disabled={adding} aria-label="Add photos or PDF files"
+              onChange={async (e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = '';
+                if (!files.length) return;
+                setAdding(true);
+                await on.onAddFiles(files);
+                setAdding(false);
+              }} />
+            <Icon name="plus" size={18} />{adding ? 'Adding…' : 'Add files'}
+          </label>
+        </div>
+        {c.files.length ? (
+          <ul className="rows">
+            {c.files.map((f) => (
+              <li key={f.id}>
+                <button onClick={() => on.onOpenFile(f)}>
+                  <span><b>{f.name}</b><small>{f.type === 'image/jpeg' ? 'Photo' : 'PDF'} · {niceDate(f.date)} · {fileSize(f.size)}</small></span>
+                  <span className="end"><Icon name="forward" size={18} /></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="nothing">Add photos of orders and papers, or PDF files.</p>
         )}
       </section>
 

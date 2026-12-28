@@ -1,9 +1,18 @@
 // Drives the built app in Chrome at iPhone size, on a throwaway local database.
 // Run `npm run build` first. Set SHOTS to a folder to keep screenshots.
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { createECDH, createHmac, randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import ece from 'http_ece';
+import jsQR from 'jsqr';
 import puppeteer from 'puppeteer-core';
+import sharp from 'sharp';
+import { generateVAPIDKeys } from 'web-push';
+import { findNextDate } from '../lib/ecourts.ts';
+import { cleanCnr, cleanMobile } from '../lib/format.ts';
 
 const PORT = 3199;
 const URL = `http://localhost:${PORT}`;
@@ -14,11 +23,26 @@ const chrome = [
   '/usr/bin/google-chrome',
 ].find((p) => p && existsSync(p));
 
+// Stands in for Apple's push service, and opens the messages as the phone would.
+const phone = createECDH('prime256v1');
+phone.generateKeys();
+const phoneAuth = randomBytes(16);
+const alerts = [];
+const pushServer = createServer((req, res) => {
+  const parts = [];
+  req.on('data', (d) => parts.push(d)).on('end', () => {
+    alerts.push({ to: req.url, auth: req.headers.authorization ?? '', ...JSON.parse(ece.decrypt(Buffer.concat(parts), { version: 'aes128gcm', privateKey: phone, authSecret: phoneAuth })) });
+    res.writeHead(req.url === '/gone' ? 410 : 201).end();
+  });
+}).listen(3198);
+const vapid = generateVAPIDKeys();
+
 rmSync('.data-test', { recursive: true, force: true });
 const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', PORT], {
   env: {
     ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: './.data-test', DEMO_DATA: '1',
     APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Test Owner',
+    VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, BLOB_STORE_ID: '', BLOB_READ_WRITE_TOKEN: '',
   },
 });
 let log = '';
@@ -32,6 +56,20 @@ const check = (name, ok, extra = '') => {
 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Small rules, checked directly
+const NOW = '2026-12-28';
+const dates = [
+  ['Next Hearing Date: 04-01-2027 Stage: Evidence. Filed 12-03-2024', '2027-01-04'],
+  ['Next date 4th January 2027. Order dated 10/02/2027', '2027-01-04'],
+  ['Hearing on 15.02.2027', '2027-02-15'],
+  ['Last listed 01-12-2026, disposed', null],
+  ['Next date 31-02-2027', null],
+  ['no dates here', null],
+];
+check('finds the next date in eCourts text', dates.every(([t, want]) => findNextDate(t, NOW) === want), dates.map(([t]) => findNextDate(t, NOW)).join());
+check('mobile numbers', [['98765 43210', '919876543210'], ['+91-98765-43210', '919876543210'], ['09876543210', '919876543210'], ['919876543210', '919876543210'], ['+1 415 555 0100', '14155550100'], ['12345', null], ['1234567890', null], ['', '']].every(([a, b]) => cleanMobile(a) === b));
+check('CNR numbers', cleanCnr('mhau01-999999-2015') === 'MHAU019999992015' && cleanCnr('MHAU01') === null && cleanCnr('') === '');
+
 let browser;
 try {
   for (let i = 0; i < 60 && !(await fetch(URL + '/login').catch(() => null)); i++) await pause(250);
@@ -42,6 +80,16 @@ try {
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   // As on a phone over plain http
   await page.evaluateOnNewDocument(() => { delete Crypto.prototype.randomUUID; });
+  await browser.defaultBrowserContext().overridePermissions(URL, ['notifications']);
+  // The browser's own push service needs the internet, so the phone's side is stood in for here.
+  await page.evaluateOnNewDocument((sub) => {
+    Notification.requestPermission = async () => 'granted';
+    const made = { ...sub, toJSON: () => sub, unsubscribe: async () => { localStorage.removeItem('sub'); return true; } };
+    Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', { get: () => ({
+      getSubscription: async () => (localStorage.getItem('sub') ? made : null),
+      subscribe: async () => { localStorage.setItem('sub', '1'); return made; },
+    }) });
+  }, { endpoint: 'http://localhost:3198/phone', keys: { p256dh: phone.getPublicKey('base64url'), auth: phoneAuth.toString('base64url') } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -123,12 +171,12 @@ try {
   check('future date refused', await sees('This date is in the future.'));
   await tap('Cancel', 'dialog');
 
-  await tap('UPI');
+  await tap('UPI', '.rows');
   await type('Amount received', '100000.50');
   await tap('Save', 'dialog');
   await sees('₹11,49,999.50');
   check('edit payment, with paise', (await total()) === '₹11,49,999.50', await total());
-  await tap('UPI');
+  await tap('UPI', '.rows');
   await tap('Delete payment', 'dialog');
   check('delete asks first', (await page.$eval('.confirm', (e) => e.innerText)).includes('₹1,00,000.50'));
   await tap('Cancel', '.confirm');
@@ -202,8 +250,8 @@ try {
   const [, id, end, mac] = link.match(/calendar\/(p\d+)-(\d+)-(\w+)/);
   const status = (t) => fetch(`${URL}/api/calendar/${t}/promise.ics`).then((r) => r.status);
   const old = Date.now() - 1000;
-  const oldMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`calendar:${id}:${old}`).digest('hex');
-  const goodMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`calendar:${id}:${end}`).digest('hex');
+  const oldMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`link:${id}:${old}`).digest('hex');
+  const goodMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`link:${id}:${end}`).digest('hex');
   check('calendar link works for one case only, and expires', goodMac === mac
     && (await status(`p5-${end}-${mac}`)) === 404 && (await status(`${id}-${old}-${oldMac}`)) === 404);
   check('app stays open after the calendar', (await promiseRow())?.includes('Tomorrow'));
@@ -234,7 +282,7 @@ try {
   const pendingSum = lines.reduce((s, l) => s + (l[5] === '""' ? 0 : Number(l[5])), 0);
   const shown = Number((await total()).replace(/[₹,]/g, ''));
   check('overview total equals the export', shown === pendingSum && shown > 0, `${shown} vs ${pendingSum}`);
-  check('export has promised dates', csv.includes(`"${until(1)}"`) && lines.every((l) => l.length === 11));
+  check('export has promised dates', csv.includes(`"${until(1)}"`) && lines.every((l) => l.length === 15));
   check('export blocks formulas', csv.includes(`"'=1+1 note"`));
   await page.evaluate(() => scrollTo(0, 620));
   await shot('7-overview-lower');
@@ -363,6 +411,127 @@ try {
   check('sign out others keeps this device', other.url().endsWith('/login') && !page.url().endsWith('/login'));
   await page.goto(URL);
 
+  // Client details
+  await tap('Khan Partnership Matter', 'main');
+  await tap('Add client mobile and CNR');
+  await type('Client name', 'Imran Khan');
+  await type('Client mobile', '12345');
+  await tap('Save', 'dialog');
+  check('wrong mobile refused', await sees('Check the mobile number.'));
+  await setIn('Client mobile', '098765 43210');
+  await type('CNR no.', 'mhau01-999999');
+  await tap('Save', 'dialog');
+  check('wrong CNR refused', await sees('Check the CNR number.'));
+  await setIn('CNR no.', 'mhau01-999999-2015');
+  await type('Case no.', 'CS 214/2025');
+  await shot('21-client-form');
+  await tap('Save', 'dialog');
+  await sees('CNR MHAU019999992015');
+  const hrefs = await page.$$eval('main a', (l) => l.map((a) => decodeURIComponent(a.href)));
+  check('call, chat and eCourts SMS links', hrefs.includes('tel:+919876543210') && hrefs.includes('https://wa.me/919876543210') && hrefs.includes('sms:9766899899?&body=ECOURTS MHAU019999992015'), hrefs.join(' '));
+  check('statement opens in his chat', hrefs.some((h) => h.startsWith('https://wa.me/919876543210?text=*Khan')));
+  await shot('22-client');
+  check('client details fit the screen', await fits());
+  await tap('Add date', 'main');
+  await type('Paste the eCourts SMS to find the date (optional)', `Next Date: ${until(40).split('-').reverse().join('-')} Evidence`);
+  check('date read from the eCourts SMS', (await (await field('Court date')).evaluate((e) => e.value)) === until(40) && (await sees('Please check it.')));
+  await tap('Cancel', 'dialog');
+
+  // UPI
+  await tap('UPI QR', 'main');
+  await type('Your UPI ID', 'not a upi');
+  await tap('Save', 'dialog');
+  check('wrong UPI ID refused', await sees('does not look like a UPI ID'));
+  await setIn('Your UPI ID', 'ankur.test@okhdfcbank');
+  await tap('Save', 'dialog');
+  await sees('UPI ID saved');
+  await tap('UPI QR', 'main');
+  await setIn('Amount', '50000.50');
+  await pause(500);
+  const png = Buffer.from((await page.$eval('.qr img', (i) => i.src)).split(',')[1], 'base64');
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const qr = jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
+  check('QR pays the right ID and amount', qr === 'upi://pay?pa=ankur.test@okhdfcbank&pn=Ankur%20Garg&am=50000.50&cu=INR&tn=Khan%20Partnership%20Matter', qr);
+  await shot('23-upi');
+  await tap('Received', 'dialog');
+  check('received amount goes to the payment', (await (await field('Amount received')).evaluate((e) => e.value)) === '50,000.50');
+  await tap('Save', 'dialog');
+  await sees('Send receipt');
+  const receipt = decodeURIComponent(await page.$eval('.toast a', (a) => a.href));
+  check('receipt', receipt.includes('wa.me/919876543210') && receipt.includes('₹50,000.50 on ') && receipt.includes('Pending: ₹3,09,999.50'), receipt);
+
+  // Photos and papers
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+  const noise = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: '#fff', noise: { type: 'gaussian', mean: 200, sigma: 25 } } }).png({ compressionLevel: 1 }).toBuffer();
+  writeFileSync(join(dir, 'order.png'), noise);
+  writeFileSync(join(dir, 'Court order.pdf'), '%PDF-1.4\n%test\n');
+  writeFileSync(join(dir, 'fake.pdf'), 'MZ this is not a pdf');
+  writeFileSync(join(dir, 'huge.pdf'), Buffer.concat([Buffer.from('%PDF-1.4'), Buffer.alloc(4.2 * 1048576)]));
+  const add = async (...names) => (await page.$('input[type=file]')).uploadFile(...names.map((n) => join(dir, n)));
+  await add('order.png', 'Court order.pdf');
+  check('two files added', await sees('2 files added'));
+  await add('fake.pdf');
+  check('false PDF refused', await sees('Only photos and PDF files can be added.'));
+  await add('huge.pdf');
+  check('PDF over 4 MB refused', await sees('huge.pdf is over 4 MB'));
+  await page.$$eval('.heading h2', (l) => l.find((e) => e.innerText === 'Photos and papers').scrollIntoView());
+  await shot('24-files');
+  check('files fit the screen', await fits());
+  await tap('Photo 2', 'main');
+  await page.waitForSelector('.preview');
+  await shot('25-photo');
+  const photoLink = await page.$eval('.pair a', (a) => a.href);
+  const photo = await fetch(photoLink);
+  const small = Buffer.from(await photo.arrayBuffer());
+  const meta = await sharp(small).metadata();
+  console.log(`      photo: ${(noise.length / 1048576).toFixed(1)} MB became ${(small.length / 1048576).toFixed(2)} MB`);
+  check('photo is made smaller', meta.width === 2000 && meta.height === 1500 && meta.format === 'jpeg' && small.length < 1.5 * 1048576);
+  const fileMac = photoLink.match(/files\/(f\d+)-(\d+)-(\w+)\/(.*)/);
+  const tryFile = (t) => fetch(`${URL}/api/files/${t}/x`).then((q) => q.status);
+  check('file links are private', (await tryFile(`f99-${fileMac[2]}-${fileMac[3]}`)) === 404 && (await tryFile('1')) === 404
+    && (await fetch(`${URL}/api/calendar/${fileMac.slice(1, 4).join('-')}/event.ics`)).status === 404
+    && (await fetch(`${URL}/api/files?case=5&key=${'0'.repeat(36)}`, { method: 'POST', body: '%PDF-1.4' })).status === 401);
+  await setIn('Name', 'Stay order');
+  await tap('Save', 'dialog');
+  await sees('File saved');
+  check('file renamed', (await block('Photos and papers')).includes('Stay order'));
+  await tap('Stay order', 'main');
+  await tap('Delete file', 'dialog');
+  await page.$eval('.confirm .button', (e) => e.click());
+  await sees('File deleted');
+  check('deleted file stops opening', (await fetch(photoLink)).status === 404 && !(await block('Photos and papers')).includes('Stay order'));
+  await tap('Undo');
+  await sees('Restored');
+  check('file restored', (await block('Photos and papers')).includes('Stay order') && (await fetch(photoLink)).status === 200);
+  rmSync(dir, { recursive: true });
+
+  // Evening alert
+  await page.goto(URL + '/?tab=settings');
+  await tap('Turn on', 'main');
+  check('alert turned on', await sees('Evening alert is on'));
+  await tap('Send tonight’s alert now', 'main');
+  await sees('Sent. It should appear');
+  const evening = alerts.at(-1);
+  check('alert says who is in court tomorrow', evening?.title === 'Tomorrow: 2 in court' && evening.body.includes('Gupta Builders Agreement') && evening.body.includes('Bansal Steel Notice') && evening.body.includes('Payment promised: Test & Sons <b>'), JSON.stringify(evening));
+  check('alert shows no amounts', !/₹|\d{4}/.test(evening.title + evening.body) && evening.auth.startsWith('vapid '));
+  const runEvening = (planned, type = 'com.vercel.schedule.v1beta') => fetch(URL + '/api/evening', { method: 'POST', headers: { 'ce-type': type, 'ce-vssscheduledat': new Date(planned).toISOString() } });
+  const results = [];
+  for (const planned of [Date.now() - 5 * 3600000, Date.now(), Date.now()]) results.push((await (await runEvening(planned)).json()).sent);
+  check('8 pm job: skips when hours late, sends once a day', results.join() === '0,1,0' && (await runEvening(Date.now(), 'x')).status === 400, results.join());
+  await tap('Sign out other devices', 'main');
+  await page.$eval('.confirm .button', (e) => e.click());
+  await sees('Other devices are signed out');
+  await tap('Send tonight’s alert now', 'main');
+  await page.waitForFunction(() => document.body.innerText.includes('Sent. It should appear'));
+  check('this phone keeps its alerts after others are signed out', alerts.length === 3, alerts.length);
+  await shot('26-settings');
+  await tap('Turn off', 'main');
+  await sees('Evening alert is off');
+  check('settings show storage used', (await block('File storage')).includes('2 files'));
+  await page.goto(URL);
+  await page.type('.search input', '98765');
+  check('search by mobile', (await page.$$('.ledger li')).length === 1);
+
   // Small iPhone, crore amounts, dark mode
   await page.click('.add');
   await type('Case name', 'Very Long Name Infrastructure Development Corporation Limited');
@@ -376,13 +545,13 @@ try {
   await shot('9-small');
   await page.goto(URL + '/?tab=overview');
   await shot('9-small-overview');
-  const small = [smallDetail, smallList, await fits()];
+  const smallFits = [smallDetail, smallList, await fits()];
   await page.goto(URL + '/?tab=diary');
-  small.push(await fits());
+  smallFits.push(await fits());
   await shot('20-small-diary');
   await page.goto(URL + '/?tab=settings');
-  small.push(await fits());
-  check('every screen fits a small iPhone', small.every(Boolean), small.join());
+  smallFits.push(await fits());
+  check('every screen fits a small iPhone', smallFits.every(Boolean), smallFits.join());
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   await page.goto(URL);
@@ -404,7 +573,7 @@ try {
   await page.type('#pin', '735102');
   check('guessing locks the PIN screen', await sees('Too many tries'));
 
-  const real = errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e));
+  const real = errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|status of 415/.test(e));
   check('no browser errors', !real.length, real.join(' | '));
   check('no server errors', !/⨯|Error:/.test(log), log.slice(-800));
 } catch (e) {
@@ -414,6 +583,7 @@ try {
 } finally {
   await browser?.close();
   server.kill();
+  pushServer.close();
 }
 console.log(failed ? `${failed} failed` : 'All passed');
 process.exit(failed ? 1 : 0);

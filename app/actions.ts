@@ -1,10 +1,12 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { calendarToken, isSignedIn, setPin, signIn, signOut, signOutOthers } from '@/lib/auth';
+import { isSignedIn, linkToken, setPin, signIn, signOut, signOutOthers } from '@/lib/auth';
+import { sendAlert, tomorrowAlert } from '@/lib/alerts';
 import { getCases, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
-import { isDay, today } from '@/lib/format';
+import { cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
+import { STORAGE_LIMIT } from '@/lib/files';
 import type { Done, Kind, Result } from '@/lib/types';
 
 const MAX = 999999999999; // fits numeric(14,2)
@@ -58,18 +60,27 @@ export async function refresh() {
   return run();
 }
 
-type CaseInput = { id?: number; key: string; name: string; date: string; total: number; description: string };
+type CaseInput = { id?: number; key: string; name: string; date: string; total: number;
+  description: string; clientName: string; mobile: string; caseNo: string; cnr: string };
 
 export async function saveCase(input: CaseInput) {
   return run(async () => {
     const name = text(input.name, 200);
     if (!name) throw new Invalid('Enter the case name.');
-    const values = [name, date(input.date), amount(input.total, 'total amount'), text(input.description, 2000)];
+    const mobile = cleanMobile(text(input.mobile, 30));
+    if (mobile === null) throw new Invalid('Check the mobile number. It needs 10 digits.');
+    const cnr = cleanCnr(text(input.cnr, 40));
+    if (cnr === null) throw new Invalid('Check the CNR number. It has 16 letters and digits.');
+    const values = [
+      name, date(input.date), amount(input.total, 'total amount'), text(input.description, 2000),
+      text(input.clientName, 200), mobile, text(input.caseNo, 100), cnr,
+    ];
     if (input.id !== undefined)
       return found(
         await query(
-          `update cases set name=$1, case_date=$2::date, total_amount=$3, description=$4, updated_at=now()
-           where id=$5 and deleted_at is null returning id`,
+          `update cases set name=$1, case_date=$2::date, total_amount=$3, description=$4,
+             client_name=$5, client_mobile=$6, case_no=$7, cnr=$8, updated_at=now()
+           where id=$9 and deleted_at is null returning id`,
           [...values, whole(input.id)],
         ),
       );
@@ -79,8 +90,8 @@ export async function saveCase(input: CaseInput) {
     if (existing.length) return existing[0].id;
     return found(
       await query(
-        `insert into cases (name, case_date, total_amount, description, client_key)
-         values ($1,$2::date,$3,$4,$5)
+        `insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key)
+         values ($1,$2::date,$3,$4,$5,$6,$7,$8,$9)
          on conflict (client_key) do update set client_key=excluded.client_key returning id`,
         [...values, k],
       ),
@@ -186,9 +197,68 @@ export async function closeHearing(input: CloseInput) {
   );
 }
 
-export async function listDeleted() {
+/** What Settings shows besides the profile */
+export async function settingsInfo() {
   if (!(await isSignedIn())) redirect('/login');
-  return getDeleted();
+  const [deleted, [used]] = await Promise.all([
+    getDeleted(),
+    query('select coalesce(sum(size),0)::float8 as bytes, count(*)::int as files from files'),
+  ]);
+  return { deleted, bytes: used.bytes as number, files: used.files as number, limit: STORAGE_LIMIT };
+}
+
+/** A link to one file that works for ten minutes, also where he is not signed in */
+export async function fileLink(id: number) {
+  if (!(await isSignedIn())) redirect('/login');
+  const [file] = await query('select type from files where id=$1 and deleted_at is null', [whole(id)]);
+  if (!file) return null;
+  return `/api/files/${await linkToken('f', id)}/${file.type === 'application/pdf' ? 'file.pdf' : 'photo.jpg'}`;
+}
+
+export async function renameFile(id: number, name: string) {
+  return run(async () => {
+    const clean = text(name, 120);
+    if (!clean) throw new Invalid('Enter a name for the file.');
+    return found(await query('update files set name=$1 where id=$2 and deleted_at is null returning id', [clean, whole(id)]));
+  });
+}
+
+export async function saveUpi(upi: string): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  const clean = text(upi, 300);
+  if (clean && !isUpi(clean)) return { ok: false, error: 'That does not look like a UPI ID. Example: name@okhdfcbank' };
+  await query('update settings set upi_id=$1 where id=1', [clean]);
+  return { ok: true };
+}
+
+type Subscription = { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+
+/** Turns on the evening alert for this phone. */
+export async function saveAlerts(sub: Subscription): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  const { endpoint, keys } = sub ?? {};
+  const allowed = typeof endpoint === 'string' && endpoint.length < 2000
+    && (endpoint.startsWith('https://') || (!process.env.VERCEL && endpoint.startsWith('http://localhost')));
+  if (!allowed || !keys?.p256dh || !keys.auth) return { ok: false, error: 'This phone did not allow alerts.' };
+  await query(
+    `insert into push_subscriptions (endpoint, p256dh, auth) values ($1,$2,$3)
+     on conflict (endpoint) do update set p256dh=excluded.p256dh, auth=excluded.auth`,
+    [endpoint, String(keys.p256dh).slice(0, 200), String(keys.auth).slice(0, 100)],
+  );
+  return { ok: true };
+}
+
+export async function stopAlerts(endpoint: string): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  await query('delete from push_subscriptions where endpoint=$1', [String(endpoint)]);
+  return { ok: true };
+}
+
+/** Sends tonight's alert now, so he can see what it looks like. */
+export async function testAlert(): Promise<Done> {
+  if (!(await isSignedIn())) redirect('/login');
+  const alert = tomorrowAlert(await getCases(), today()) ?? { title: 'Tomorrow: no court', body: 'No court date or promised payment is entered.' };
+  return (await sendAlert(alert)) ? { ok: true } : { ok: false, error: 'The alert could not be sent. Turn alerts off and on again.' };
 }
 
 export async function saveName(name: string): Promise<Done> {
@@ -214,13 +284,13 @@ export async function endOtherSessions(): Promise<Done> {
 /** A short-lived link to the calendar file for a promised date or a court date */
 export async function calendarLink(kind: 'promise' | 'hearing', id: number) {
   if (!(await isSignedIn())) redirect('/login');
-  return `/api/calendar/${await calendarToken(kind === 'hearing' ? 'h' : 'p', whole(id))}/event.ics`;
+  return `/api/calendar/${await linkToken(kind === 'hearing' ? 'h' : 'p', whole(id))}/event.ics`;
 }
 
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */
 export async function setDeleted(kind: Kind, id: number, deleted: boolean) {
   return run(async () => {
-    const table = { case: 'cases', payment: 'payments', hearing: 'hearings' }[kind];
+    const table = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files' }[kind];
     if (!table) throw new Invalid('That entry was not found.');
     found(
       await query(

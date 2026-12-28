@@ -15,9 +15,10 @@ function waitingText(c: Case, now: string) {
   return n <= 0 ? 'No payment yet, added today' : `No payment in ${days(n)}`;
 }
 
-function CaseRows({ cases, owner, onOpen, line }: {
+function CaseRows({ cases, owner, upi, onOpen, line }: {
   cases: Case[];
   owner: string;
+  upi: string;
   onOpen: (id: number) => void;
   line: (c: Case) => React.ReactNode;
 }) {
@@ -28,7 +29,7 @@ function CaseRows({ cases, owner, onOpen, line }: {
           <button onClick={() => onOpen(c.id)}>
             <span><b>{c.name}</b>{line(c)}<Money value={c.pending} /></span>
           </button>
-          <a className="chip" href={reminderLink(c, owner)} target="_blank" rel="noreferrer"
+          <a className="chip" href={reminderLink(c, owner, upi)} target="_blank" rel="noreferrer"
             aria-label={`Remind about ${c.name} on WhatsApp`}>
             <Icon name="chat" size={18} />Remind
           </a>
@@ -38,7 +39,7 @@ function CaseRows({ cases, owner, onOpen, line }: {
   );
 }
 
-export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: string; onOpen: (id: number) => void }) {
+export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: string; upi: string; onOpen: (id: number) => void }) {
   const hidden = useContext(HideAmounts);
   const now = today();
   const months = lastMonths(now, 6);
@@ -87,14 +88,14 @@ export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: strin
       {late.length > 0 && (
         <section className="block">
           <h2>Promised but late</h2>
-          <CaseRows cases={late} owner={owner} onOpen={onOpen}
+          <CaseRows cases={late} owner={owner} upi={upi} onOpen={onOpen}
             line={(c) => <small><span className="warn">{promiseWhen(c.promised!, now)}</span> · {niceDate(c.promised!)}</small>} />
         </section>
       )}
       {soon.length > 0 && (
         <section className="block">
           <h2>Promised in the next 7 days</h2>
-          <CaseRows cases={soon} owner={owner} onOpen={onOpen}
+          <CaseRows cases={soon} owner={owner} upi={upi} onOpen={onOpen}
             line={(c) => <small>{promiseWhen(c.promised!, now)} · {niceDate(c.promised!)}</small>} />
         </section>
       )}
@@ -124,7 +125,7 @@ export function Overview({ cases, owner, onOpen }: { cases: Case[]; owner: strin
       <section className="block">
         <h2>Waiting longest</h2>
         {waiting.length ? (
-          <CaseRows cases={waiting} owner={owner} onOpen={onOpen}
+          <CaseRows cases={waiting} owner={owner} upi={upi} onOpen={onOpen}
             line={(c) => <small>{waitingText(c, now)}{c.promised && ` · Promised ${niceDate(c.promised)}`}</small>} />
         ) : (
           <p className="nothing">{!cases.length ? 'Cases you add will show here.' : open.length ? 'All pending cases are promised above.' : 'Nothing is pending.'}</p>

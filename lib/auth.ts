@@ -92,35 +92,42 @@ export async function setPin(current: string, next: string): Promise<{ error: st
   if (problem) return problem.error.startsWith('That PIN') ? { error: 'The current PIN is not right.' } : problem;
   if (c.isPin(next)) return { error: 'The new PIN is the same as the current one.' };
   await query('update settings set pin_hash=$1 where id=1', [hashPin(next, randomBytes(16).toString('hex'), c.secret)]);
+  await stopAlerts();
   await startSession((await config())!);
   return null;
 }
 
+// A signed-out phone must not go on showing case names. The current one asks for alerts again.
+const stopAlerts = () => query('delete from push_subscriptions');
+
 export async function signOutOthers() {
   await query('update settings set session_epoch=session_epoch+1 where id=1');
+  await stopAlerts();
   await startSession((await config())!);
 }
 
-export async function ownerName(): Promise<string> {
-  const [row] = await query('select owner_name as name from settings where id=1');
-  return row?.name ?? process.env.OWNER_NAME?.trim() ?? '';
+export async function getProfile() {
+  const [row] = await query('select owner_name as name, upi_id as upi from settings where id=1');
+  return { name: (row?.name ?? process.env.OWNER_NAME?.trim() ?? '') as string, upi: (row?.upi ?? '') as string };
 }
 
-// The iPhone may open a calendar file in Safari, where he is not signed in. So the link
-// itself carries permission, for one entry (p: a case's promise, h: a court date) and ten minutes.
-export async function calendarToken(kind: 'p' | 'h', id: number) {
+// The iPhone may open a calendar file or PDF in Safari, where he is not signed in. So the link
+// itself carries permission, for one entry (p: a case's promise, h: a court date, f: a file) and ten minutes.
+export type LinkKind = 'p' | 'h' | 'f';
+
+export async function linkToken(kind: LinkKind, id: number) {
   const c = await config();
   if (!c) throw new Error('Not set up');
   const expires = Date.now() + 10 * 60000;
-  return `${kind}${id}-${expires}-${sign(`calendar:${kind}${id}:${expires}`, c)}`;
+  return `${kind}${id}-${expires}-${sign(`link:${kind}${id}:${expires}`, c)}`;
 }
 
-/** What a calendar link is for, or null when the link is wrong or old. */
-export async function readCalendarToken(token: string) {
-  const m = /^([ph])(\d{1,9})-(\d{13})-([0-9a-f]{64})$/.exec(token);
+/** What a link is for, or null when the link is wrong or old. */
+export async function readLinkToken(token: string) {
+  const m = /^([phf])(\d{1,9})-(\d{13})-([0-9a-f]{64})$/.exec(token);
   const c = m && (await config());
-  if (!m || !c || !same(m[4], sign(`calendar:${m[1]}${m[2]}:${m[3]}`, c)) || Number(m[3]) < Date.now()) return null;
-  return { kind: m[1] as 'p' | 'h', id: Number(m[2]) };
+  if (!m || !c || !same(m[4], sign(`link:${m[1]}${m[2]}:${m[3]}`, c)) || Number(m[3]) < Date.now()) return null;
+  return { kind: m[1] as LinkKind, id: Number(m[2]) };
 }
 
 export async function signOut() {

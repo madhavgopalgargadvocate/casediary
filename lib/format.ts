@@ -32,6 +32,31 @@ export const dayName = (day: string) => DAYS[weekday(day)];
 /** "2026-12-28" -> "Mon, 28 Dec 2026" */
 export const longDate = (day: string) => `${dayName(day).slice(0, 3)}, ${niceDate(day)}`;
 
+/** "+91 98765-43210", "09876543210" -> "919876543210". Null when it is not a mobile number. */
+export function cleanMobile(text: string) {
+  const digits = text.replace(/\D/g, '');
+  if (!digits) return '';
+  if (text.trim().startsWith('+') && !digits.startsWith('91')) return digits.length >= 8 && digits.length <= 15 ? digits : null;
+  const local = digits.replace(/^(91|0)(?=\d{10}$)/, '');
+  return /^[6-9]\d{9}$/.test(local) ? '91' + local : null;
+}
+
+/** "919876543210" -> "98765 43210" */
+export const showMobile = (m: string) =>
+  /^91\d{10}$/.test(m) ? `${m.slice(2, 7)} ${m.slice(7)}` : m && `+${m}`;
+
+/** Upper case without spaces or dashes. Null when it is not 16 letters and digits. */
+export function cleanCnr(text: string) {
+  const cnr = text.replace(/[\s-]/g, '').toUpperCase();
+  return !cnr || /^[A-Z0-9]{16}$/.test(cnr) ? cnr : null;
+}
+
+export const isUpi = (text: string) => /^[\w.-]{2,200}@[a-z][a-z0-9.]{1,60}$/i.test(text);
+
+/** 2400000 -> "2.3 MB" */
+export const fileSize = (bytes: number) =>
+  bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
 export const isDay = (v: unknown): v is string =>
   typeof v === 'string' &&
   /^(19|20)\d\d-\d\d-\d\d$/.test(v) &&
@@ -85,5 +110,8 @@ export function groupDigits(raw: string) {
   const grouped = digits.replace(/(\d)(?=(\d\d)+\d$)/g, '$1,');
   return rest.length ? `${grouped || '0'}.${rest.join('').slice(0, 2)}` : grouped;
 }
+
+/** A saved amount as he would type it: 50000.5 -> "50,000.50" */
+export const amountText = (n: number) => groupDigits(n % 1 ? n.toFixed(2) : String(n));
 
 export const parseAmount = (text: string) => Number(text.replace(/,/g, '') || NaN);
