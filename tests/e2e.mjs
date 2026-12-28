@@ -180,6 +180,8 @@ try {
   }), page.viewport().width);
   const total = () => page.$eval('.hero-number', (e) => e.textContent);
 
+  check('page may talk to this site only', (await fetch(URL + '/login')).headers.get('content-security-policy')?.includes("connect-src 'self'"));
+
   // Locked
   const locked = await fetch(URL + '/api/export', { redirect: 'manual' });
   check('export is locked without PIN', locked.status === 302 && locked.headers.get('location').endsWith('/login'));

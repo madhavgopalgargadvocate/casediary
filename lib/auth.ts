@@ -83,10 +83,12 @@ async function checkPin(pin: string, c: Config): Promise<Role | { error: string 
   const [attempt] = await query('insert into login_attempts (ip) values ($1) returning id', [ip]);
   const [n] = await query(
     `select count(*) filter (where ip = $1 and at > now() - interval '15 minutes')::int as mine,
-            count(*)::int as everyone
-     from login_attempts where at > now() - interval '1 hour'`,
+            count(*) filter (where ip = $1)::int as today,
+            count(*) filter (where at > now() - interval '1 hour')::int as everyone
+     from login_attempts where at > now() - interval '1 day'`,
     [ip],
   );
+  if (n.today > 20) return { error: 'Too many wrong tries today. Please try again tomorrow.' };
   if (n.mine > 5 || n.everyone > 60) return { error: 'Too many tries. Please wait 15 minutes.' };
   if (!c.isPin(pin)) {
     if (!c.staff?.isPin(pin)) return { error: 'That PIN is not right. Try again.' };

@@ -341,7 +341,8 @@ export async function calendarLink(kind: 'promise' | 'hearing', id: number) {
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */
 export async function setDeleted(kind: Kind, id: number, deleted: boolean) {
   return run(async () => {
-    const table = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files' }[kind];
+    const tables = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files' };
+    const table = Object.hasOwn(tables, kind) ? tables[kind] : null;
     if (!table) throw new Invalid('That entry was not found.');
     found(
       await query(
