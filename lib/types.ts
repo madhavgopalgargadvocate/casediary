@@ -52,5 +52,8 @@ export type Case = {
 export type Deleted = { kind: Kind; id: number; title: string; detail: string };
 export type Kind = 'case' | 'payment' | 'hearing' | 'file';
 
+/** Staff see cases, court dates and papers, but nothing about money. */
+export type Role = 'owner' | 'staff';
+
 export type Done = { ok: true } | { ok: false; error: string };
 export type Result = { ok: true; cases: Case[]; id?: number } | { ok: false; error: string };

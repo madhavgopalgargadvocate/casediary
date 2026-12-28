@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { groupDigits, inWords, parseAmount, rupees } from '@/lib/format';
 
 export const HideAmounts = createContext(false);
+/** Signed in as staff. The server has already left the money out, so this only tidies the screens. */
+export const Staff = createContext(false);
 
 export function Money({ value }: { value: number }) {
   return useContext(HideAmounts) ? (

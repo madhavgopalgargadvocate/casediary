@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { changePin, closeHearing, fileLink, renameFile, saveCase, saveHearing, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
+import { useContext, useEffect, useState } from 'react';
+import { changePin, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
 import { findNextDate } from '@/lib/ecourts';
 import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
 import { receiptLink } from '@/lib/share';
 import type { Case, CaseFile, Done, Hearing, Payment, Result } from '@/lib/types';
-import { AmountField, Field, Icon, Sheet } from './ui';
+import { AmountField, Field, Icon, Sheet, Staff } from './ui';
 
 /** A random UUID. crypto.randomUUID is missing on plain http, such as a preview over Wi-Fi. */
 export function newKey() {
@@ -22,6 +22,12 @@ type Common = {
   send: (change: () => Promise<Result>, done: (id?: number) => void) => Promise<string | null>;
   onDelete: () => void;
 };
+
+/** Staff do not get to delete. */
+function DeleteButton({ onClick, children }: { onClick: () => void; children: string }) {
+  if (useContext(Staff)) return null;
+  return <button type="button" className="delete" onClick={onClick}><Icon name="trash" size={20} />{children}</button>;
+}
 
 /** A future day, with one-tap choices for use during a phone call. */
 function PromiseField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
@@ -60,6 +66,7 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
 }
 
 export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case; more?: boolean; onSaved: (id?: number) => void }) {
+  const staff = useContext(Staff);
   const [key] = useState(newKey);
   const [name, setName] = useState(item?.name ?? '');
   const [total, setTotal] = useState(item ? amountText(item.total) : '');
@@ -73,7 +80,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
 
   async function save() {
     if (!name.trim()) return 'Enter the case name.';
-    if (!(parseAmount(total) > 0)) return 'Enter the total amount.';
+    if (!staff && !(parseAmount(total) > 0)) return 'Enter the total amount.';
     if (!date) return 'Choose a date.';
     return p.send(() => saveCase({ id: item?.id, key, name, date, total: parseAmount(total), description, clientName, mobile, caseNo, cnr }), onSaved);
   }
@@ -84,7 +91,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus={!item}
           autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
       </Field>
-      <AmountField label="Total amount" value={total} onChange={setTotal} />
+      {!staff && <AmountField label="Total amount" value={total} onChange={setTotal} />}
       <Field label="Date">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
@@ -108,7 +115,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
             autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done" />
         </Field>
       </details>
-      {item && <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete case</button>}
+      {item && <DeleteButton onClick={p.onDelete}>Delete case</DeleteButton>}
     </Sheet>
   );
 }
@@ -167,7 +174,7 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
           <Icon name="chat" size={20} />Send receipt
         </a>
       )}
-      {item && <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete payment</button>}
+      {item && <DeleteButton onClick={p.onDelete}>Delete payment</DeleteButton>}
     </Sheet>
   );
 }
@@ -262,7 +269,7 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
           <textarea rows={3} value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={2000} />
         </Field>
       )}
-      {item && <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete court date</button>}
+      {item && <DeleteButton onClick={p.onDelete}>Delete court date</DeleteButton>}
     </Sheet>
   );
 }
@@ -359,6 +366,32 @@ export function PinSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (
       {field('New PIN (6 digits)', next, setNext, 'new-password')}
       {field('New PIN again', again, setAgain, 'new-password')}
       <p className="words">Other phones and computers will need the new PIN.</p>
+    </Sheet>
+  );
+}
+
+export function StaffPinSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+
+  async function save() {
+    if (next.length !== 6) return 'The staff PIN must be 6 digits.';
+    if (next !== again) return 'The two PINs do not match.';
+    return settle(() => saveStaffPin(next), onSaved);
+  }
+
+  const field = (label: string, value: string, set: (v: string) => void) => (
+    <Field label={label}>
+      <input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={value}
+        className="pin" onChange={(e) => set(e.target.value.replace(/\D/g, ''))} />
+    </Field>
+  );
+
+  return (
+    <Sheet title="Staff PIN" onClose={onClose} onSave={save}>
+      {field('Staff PIN (6 digits)', next, setNext)}
+      {field('Staff PIN again', again, setAgain)}
+      <p className="words">Staff phones will need the new PIN. Your own PIN stays the same.</p>
     </Sheet>
   );
 }
@@ -460,7 +493,7 @@ export function FileSheet({ file, onSaved, ...p }: Common & { file: CaseFile; on
           )}
         </div>
       )}
-      <button type="button" className="delete" onClick={p.onDelete}><Icon name="trash" size={20} />Delete file</button>
+      <DeleteButton onClick={p.onDelete}>Delete file</DeleteButton>
     </Sheet>
   );
 }

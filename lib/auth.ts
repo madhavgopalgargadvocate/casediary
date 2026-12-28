@@ -2,6 +2,7 @@ import 'server-only';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { query } from './db';
+import type { Role } from './types';
 
 const COOKIE = 'ledger_session';
 const DAYS = 30;
@@ -11,7 +12,8 @@ function same(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-type Config = { secret: string; isPin: (pin: string) => boolean; key: string };
+type Login = { isPin: (pin: string) => boolean; key: string };
+type Config = Login & { secret: string; staff: Login | null };
 
 // Only six digits, so the hash also needs the server's secret to be of any use.
 const hashPin = (pin: string, salt: string, secret: string) =>
@@ -21,34 +23,50 @@ const hashPin = (pin: string, salt: string, secret: string) =>
 async function config(): Promise<Config | null> {
   const secret = process.env.SESSION_SECRET ?? '';
   if (secret.length < 32) return null;
-  const [row] = await query('select pin_hash as hash, session_epoch as epoch from settings where id=1');
+  const [row] = await query(
+    `select pin_hash as hash, session_epoch as epoch, staff_pin_hash as "staffHash", staff_on as "staffOn", staff_epoch as "staffEpoch"
+     from settings where id=1`,
+  );
   const hash: string | null = row?.hash ?? null;
   const first = process.env.APP_PIN ?? '';
   if (!hash && !/^\d{6}$/.test(first)) return null;
+  const matches = (h: string | null, plain: string) => (pin: string) =>
+    h ? same(hashPin(pin, h.split(':')[0], secret), h) : same(pin, plain);
+  const staffHash: string | null = row?.staffHash ?? null;
+  const staffFirst = process.env.STAFF_PIN ?? '';
+  const staffOpen = row?.staffOn && (staffHash || /^\d{6}$/.test(staffFirst));
   return {
     secret,
-    isPin: (pin) => (hash ? same(hashPin(pin, hash.split(':')[0], secret), hash) : same(pin, first)),
+    isPin: matches(hash, first),
     // Changing the PIN or raising the epoch changes the key, which ends every session.
     key: `${secret}:${hash ?? first}${row?.epoch ? `:${row.epoch}` : ''}`,
+    staff: staffOpen
+      ? { isPin: matches(staffHash, staffFirst), key: `${secret}:staff:${staffHash ?? staffFirst}:${row.staffEpoch}:${row.epoch}` }
+      : null,
   };
 }
 
 export const isConfigured = async () => (await config()) !== null;
 
-const sign = (text: string, c: Config) => createHmac('sha256', c.key).update(text).digest('hex');
+const sign = (text: string, c: Login) => createHmac('sha256', c.key).update(text).digest('hex');
 
-export async function isSignedIn() {
+/** Who is signed in, or null. A staff session begins with "s" and is signed with its own key. */
+export async function getRole(): Promise<Role | null> {
   const value = (await cookies()).get(COOKIE)?.value;
-  if (!value) return false;
+  if (!value) return null;
   const c = await config();
-  if (!c) return false;
-  const [expires, mac = ''] = value.split('.');
-  return same(mac, sign(expires, c)) && Number(expires) > Date.now();
+  const role: Role = value.startsWith('s') ? 'staff' : 'owner';
+  const login = role === 'staff' ? c?.staff : c;
+  if (!login) return null;
+  const [start, mac = ''] = value.split('.');
+  return same(mac, sign(start, login)) && Number(start.replace(/^s/, '')) > Date.now() ? role : null;
 }
 
-async function startSession(c: Config) {
-  const expires = String(Date.now() + DAYS * 86400000);
-  (await cookies()).set(COOKIE, `${expires}.${sign(expires, c)}`, {
+export const isOwner = async () => (await getRole()) === 'owner';
+
+async function startSession(login: Login, role: Role = 'owner') {
+  const start = `${role === 'staff' ? 's' : ''}${Date.now() + DAYS * 86400000}`;
+  (await cookies()).set(COOKIE, `${start}.${sign(start, login)}`, {
     httpOnly: true,
     secure: !!process.env.VERCEL,
     sameSite: 'lax',
@@ -57,12 +75,12 @@ async function startSession(c: Config) {
   });
 }
 
-/** Checks a PIN with a limit on tries. Returns the problem, or null when it is right. */
-async function checkPin(pin: string, c: Config): Promise<{ error: string } | null> {
+/** Finds whose PIN this is, with a limit on tries. */
+async function checkPin(pin: string, c: Config): Promise<Role | { error: string }> {
   const h = await headers();
   const ip = h.get('x-real-ip') ?? h.get('x-forwarded-for')?.split(',')[0].trim() ?? 'local';
   // Recorded before checking, so parallel guesses cannot slip past the limit.
-  await query('insert into login_attempts (ip) values ($1)', [ip]);
+  const [attempt] = await query('insert into login_attempts (ip) values ($1) returning id', [ip]);
   const [n] = await query(
     `select count(*) filter (where ip = $1 and at > now() - interval '15 minutes')::int as mine,
             count(*)::int as everyone
@@ -70,17 +88,23 @@ async function checkPin(pin: string, c: Config): Promise<{ error: string } | nul
     [ip],
   );
   if (n.mine > 5 || n.everyone > 60) return { error: 'Too many tries. Please wait 15 minutes.' };
-  if (!c.isPin(pin)) return { error: 'That PIN is not right. Try again.' };
+  if (!c.isPin(pin)) {
+    if (!c.staff?.isPin(pin)) return { error: 'That PIN is not right. Try again.' };
+    // Only this try is forgiven. Otherwise the staff PIN could be used to go on guessing the owner's.
+    await query('delete from login_attempts where id=$1', [attempt.id]);
+    return 'staff';
+  }
   await query(`delete from login_attempts where ip = $1 or at < now() - interval '1 day'`, [ip]);
-  return null;
+  return 'owner';
 }
 
 export async function signIn(pin: string): Promise<{ error: string } | null> {
   const c = await config();
   if (!c) return { error: 'The app is not set up yet. APP_PIN and SESSION_SECRET are missing.' };
-  const problem = await checkPin(pin, c);
-  if (!problem) await startSession(c);
-  return problem;
+  const who = await checkPin(pin, c);
+  if (typeof who === 'object') return who;
+  await startSession(who === 'staff' ? c.staff! : c, who);
+  return null;
 }
 
 /** Changes the PIN. This device stays signed in and every other one is signed out. */
@@ -90,14 +114,32 @@ export async function setPin(current: string, next: string): Promise<{ error: st
   if (!/^\d{6}$/.test(next)) return { error: 'The new PIN must be 6 digits.' };
   if (/^(\d)\1{5}$/.test(next) || '01234567890'.includes(next) || '09876543210'.includes(next))
     return { error: 'That PIN is too easy to guess. Choose another.' };
-  const problem = await checkPin(current, c);
-  if (problem) return problem.error.startsWith('That PIN') ? { error: 'The current PIN is not right.' } : problem;
+  const who = await checkPin(current, c);
+  if (typeof who === 'object') return who.error.startsWith('That PIN') ? { error: 'The current PIN is not right.' } : who;
+  if (who !== 'owner') return { error: 'The current PIN is not right.' };
   if (c.isPin(next)) return { error: 'The new PIN is the same as the current one.' };
+  if (c.staff?.isPin(next)) return { error: 'Staff use that PIN. Choose another.' };
   await query('update settings set pin_hash=$1 where id=1', [hashPin(next, randomBytes(16).toString('hex'), c.secret)]);
   await stopAlerts();
   await startSession((await config())!);
   return null;
 }
+
+/** Sets the staff PIN, lets staff in, and signs out staff phones that used the old one. */
+export async function setStaffPin(next: string): Promise<{ error: string } | null> {
+  const c = await config();
+  if (!c) return { error: 'The app is not set up yet.' };
+  if (!/^\d{6}$/.test(next)) return { error: 'The staff PIN must be 6 digits.' };
+  if (c.isPin(next)) return { error: 'That is your own PIN. Staff need a different one.' };
+  await query('update settings set staff_pin_hash=$1, staff_on=true, staff_epoch=staff_epoch+1 where id=1', [
+    hashPin(next, randomBytes(16).toString('hex'), c.secret),
+  ]);
+  return null;
+}
+
+/** Turning staff off signs their phones out at once. */
+export const setStaffOn = (on: boolean) =>
+  query('update settings set staff_on=$1, staff_epoch=staff_epoch+1 where id=1', [on]);
 
 // A signed-out phone must not go on showing case names. The current one asks for alerts again.
 const stopAlerts = () => query('delete from push_subscriptions');
@@ -108,13 +150,20 @@ export async function signOutOthers() {
   await startSession((await config())!);
 }
 
-export async function getProfile() {
-  const [row] = await query('select owner_name as name, upi_id as upi, auto_check as auto from settings where id=1');
+export async function getProfile(role: Role) {
+  const [row] = await query(
+    `select owner_name as name, upi_id as upi, auto_check as auto, staff_on as "staffOn", staff_pin_hash is not null as "staffPin"
+     from settings where id=1`,
+  );
+  const owner = role === 'owner';
   return {
+    role,
     name: (row?.name ?? process.env.OWNER_NAME?.trim() ?? '') as string,
-    upi: (row?.upi ?? '') as string,
+    upi: (owner ? (row?.upi ?? '') : '') as string,
+    /** Null until there is a staff PIN */
+    staffOn: owner && (row?.staffPin || /^\d{6}$/.test(process.env.STAFF_PIN ?? '')) ? !!row?.staffOn : null,
     /** Null until the ecourtsindia.com key is added */
-    autoCheck: process.env.ECOURTS_API_KEY ? !!row?.auto : null,
+    autoCheck: owner && process.env.ECOURTS_API_KEY ? !!row?.auto : null,
   };
 }
 

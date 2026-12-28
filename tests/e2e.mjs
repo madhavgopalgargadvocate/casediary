@@ -80,7 +80,7 @@ rmSync('.data-test', { recursive: true, force: true });
 const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', PORT], {
   env: {
     ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: './.data-test', DEMO_DATA: '1',
-    APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Test Owner',
+    APP_PIN: '482915', STAFF_PIN: '864209', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Test Owner',
     VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, BLOB_STORE_ID: '', BLOB_READ_WRITE_TOKEN: '',
     ECOURTS_API_KEY: 'eci_live_test', ECOURTS_API_URL: 'http://localhost:3197', VERCEL: '',
   },
@@ -148,6 +148,12 @@ try {
       subscribe: async () => { localStorage.setItem('sub', '1'); return made; },
     }) });
   }, { endpoint: 'http://localhost:3198/phone', keys: { p256dh: phone.getPublicKey('base64url'), auth: phoneAuth.toString('base64url') } });
+  // Every kind of request the owner's screens make, to try again later as staff
+  const ownerCalls = new Map();
+  page.on('request', (r) => {
+    const id = r.headers()['next-action'];
+    if (id && r.postData()) ownerCalls.set(id + (r.postData().match(/"(case|payment|hearing|file|promise)"/)?.[1] ?? ''), { headers: r.headers(), body: r.postData() });
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -667,6 +673,122 @@ try {
   await page.type('.search input', '98765');
   check('search by mobile', (await page.$$('.ledger li')).length === 1);
 
+  // Staff: everything except money
+  const money = /₹|"(total|received|pending)":[1-9]|"amount":|"promised":"/;
+  const staffContext = await browser.createBrowserContext();
+  const staff = await staffContext.newPage();
+  await staff.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const staffSees = (t) => staff.waitForFunction((t) => document.body.innerText.includes(t), { timeout: 8000 }, t).then(() => true, () => false);
+  const staffTap = async (t, scope = '') => (await staff.waitForSelector(`${scope} ::-p-text(${t})`, { visible: true, timeout: 8000 })).evaluate((e) => (e.closest('button,a') ?? e).click());
+  const staffShot = async (name) => { if (process.env.SHOTS) { await pause(400); await staff.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+  const staffFits = () => staff.evaluate(() => ![...document.querySelectorAll('main *, header *, nav *')].some((e) => { const r = e.getBoundingClientRect(); return r.width && !e.classList.contains('sr') && r.right > 391; }));
+  const heard = [];
+  staff.on('response', (r) => r.url().startsWith(URL) && !/\.(js|css|png)/.test(r.url()) && r.text().then((t) => heard.push(t), () => {}));
+  await staff.goto(URL);
+  await staff.type('#pin', '864209');
+  check('staff PIN opens the app', await staff.waitForSelector('.tabbar').then(() => true, () => false));
+  const staffHtml = await (await fetch(URL, { headers: { cookie: (await staffContext.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') } })).text();
+  check('no amount is sent to the staff phone', staffHtml.includes('Khan Partnership Matter') && !money.test(staffHtml.replaceAll('\\"', '"')), staffHtml.replaceAll('\\"', '"').match(money)?.[0]);
+  check('staff have no Overview tab', !(await staff.$eval('.tabbar', (e) => e.innerText)).includes('Overview'));
+  const staffScreens = [await staffFits()];
+  await staffShot('30-staff-cases');
+  await staff.goto(URL + '/?tab=overview');
+  check('Overview address shows staff the cases', (await staff.$eval('h1', (e) => e.textContent)) === 'Cases');
+  await staff.goto(URL + '/?tab=settings');
+  const staffSettings = await staff.$eval('main', (e) => e.innerText);
+  check('staff settings only lock the app', staffSettings.includes('Lock the app') && !/PIN|UPI|Download|deleted/i.test(staffSettings), staffSettings);
+  staffScreens.push(await staffFits());
+  await staff.goto(URL);
+  await staffTap('Khan Partnership Matter', 'main');
+  await staffSees('Photos and papers');
+  const staffCase = await staff.$eval('main', (e) => e.innerText);
+  check('case page has no money or delete for staff', !/₹|payment|pending|received|UPI|Delete/i.test(staffCase) && staffCase.includes('Court dates'), staffCase);
+  staffScreens.push(await staffFits());
+  await staffShot('31-staff-case');
+  await staffTap('Edit', 'header');
+  await staff.waitForSelector('dialog');
+  check('staff edit form has no amount', !(await staff.$eval('dialog', (e) => e.innerText)).includes('amount'));
+  await staff.type('dialog textarea', ' STAFF NOTE');
+  await staffTap('Save', 'dialog');
+  await staffSees('Case saved');
+  await staffTap('Add date', 'main');
+  await staff.waitForSelector('dialog input[type=date]');
+  await staff.$eval('dialog input[type=date]', (e, day) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day); e.dispatchEvent(new Event('input', { bubbles: true })); }, until(50));
+  await staffTap('Save', 'dialog');
+  check('staff can add a court date', await staffSees('Court date saved'));
+  check('every screen fits for staff', staffScreens.every(Boolean), staffScreens.join());
+  await staff.goto(URL + '/?tab=diary');
+  await staffShot('32-staff-diary');
+
+  await page.goto(URL + '/?tab=overview');
+  const before = await total();
+  await page.goto(URL);
+  await tap('Khan Partnership Matter', 'main');
+  check('total stays as it was after a staff edit', await sees('STAFF NOTE') && (await body()).includes('received of ₹4,80,000'), await body());
+
+  // The same requests the owner makes, sent with the staff login
+  const staffCookie = (await staffContext.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+  const leaks = [];
+  for (const [id, { headers, body: sent }] of ownerCalls) {
+    const r = await fetch(URL, { method: 'POST', redirect: 'manual', headers: { 'next-action': headers['next-action'], 'content-type': headers['content-type'], accept: 'text/x-component', cookie: staffCookie }, body: sent });
+    const t = await r.text();
+    if (money.test(t)) leaks.push(`${id} ${t.match(money)[0]}`);
+  }
+  check(`no owner request gives staff an amount (${ownerCalls.size} tried)`, ownerCalls.size > 15 && !leaks.length, leaks.join(' | '));
+  check('nothing the staff phone received has an amount', heard.length > 3 && !heard.some((t) => money.test(t.replaceAll('\\"', '"'))));
+  const staffExports = await Promise.all(['', '?what=dates'].map((q) => fetch(URL + '/api/export' + q, { headers: { cookie: staffCookie }, redirect: 'manual' })));
+  check('staff cannot download', staffExports.every((r) => r.status === 302 || r.status === 307), staffExports.map((r) => r.status).join());
+  await page.goto(URL + '/?tab=overview');
+  check('those requests changed no money', (await total()) === before, `${before} ${await total()}`);
+
+  await page.goto(URL + '/?tab=settings');
+  await tapIn('Staff login', 'Change staff PIN');
+  await setIn('Staff PIN (6 digits)', '735102');
+  await setIn('Staff PIN again', '735102');
+  await tap('Save', 'dialog');
+  check('staff PIN cannot be the owner PIN', await sees('That is your own PIN'));
+  await setIn('Staff PIN (6 digits)', '246813');
+  await setIn('Staff PIN again', '246813');
+  await tap('Save', 'dialog');
+  await sees('Staff PIN saved');
+  await staff.goto(URL);
+  check('new staff PIN signs out staff', staff.url().endsWith('/login'));
+  await staff.type('#pin', '864209');
+  check('old staff PIN stops working', await staffSees('That PIN is not right'));
+  await staff.type('#pin', '246813');
+  await staff.waitForSelector('.tabbar');
+  await shot('33-settings-staff');
+  await tapIn('Staff login', 'Turn off');
+  await page.$eval('.confirm .button', (e) => e.click());
+  await sees('Staff are signed out');
+  await staff.goto(URL);
+  await staff.type('#pin', '246813');
+  check('staff login turned off', await staffSees('That PIN is not right'));
+  await tapIn('Staff login', 'Turn on');
+  check('staff login turned on again', await sees('Staff can open the app'));
+
+  // An update while the app is open
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(() => { window.old = true; });
+  await comeBack();
+  await pause(500);
+  const stayed = await page.evaluate(() => window.old);
+  await page.setRequestInterception(true);
+  const answer = (r) => (r.url().endsWith('/api/version') ? r.respond({ status: 200, body: 'newer' }) : r.continue());
+  page.on('request', answer);
+  await tap('Name', 'main');
+  await field('Name');
+  await comeBack();
+  await pause(500);
+  const typing = await page.evaluate(() => window.old);
+  await tap('Cancel', 'dialog');
+  await page.waitForFunction(() => !document.querySelector('dialog'));
+  await comeBack();
+  const reloaded = await page.waitForFunction(() => !window.old && document.querySelector('.tabbar')).then(() => true, () => false);
+  page.off('request', answer);
+  await page.setRequestInterception(false);
+  check('an open app takes an update by itself, but not while typing', stayed && typing && reloaded, [stayed, typing, reloaded].join());
+
   // Small iPhone, crore amounts, dark mode
   await page.click('.add');
   await type('Case name', 'Very Long Name Infrastructure Development Corporation Limited');
@@ -704,6 +826,12 @@ try {
     await page.waitForSelector('#pin');
     await page.type('#pin', '00000' + i);
     await page.waitForFunction(() => document.querySelector('#pin-message').textContent !== 'Opening…' && document.querySelector('#pin').value === '');
+    if (i) continue;
+    // A staff login in between must not clear the count.
+    await page.type('#pin', '246813');
+    await page.waitForSelector('.tabbar');
+    await page.goto(URL + '/?tab=settings');
+    await tap('Lock the app');
   }
   await page.type('#pin', '735102');
   check('guessing locks the PIN screen', await sees('Too many tries'));
