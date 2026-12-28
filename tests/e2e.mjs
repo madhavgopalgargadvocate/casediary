@@ -1,0 +1,238 @@
+// Drives the built app in Chrome at iPhone size, on a throwaway local database.
+// Run `npm run build` first. Set SHOTS to a folder to keep screenshots.
+import { spawn } from 'node:child_process';
+import { existsSync, rmSync } from 'node:fs';
+import puppeteer from 'puppeteer-core';
+
+const PORT = 3199;
+const URL = `http://localhost:${PORT}`;
+const chrome = [
+  process.env.CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+].find((p) => p && existsSync(p));
+
+rmSync('.data-test', { recursive: true, force: true });
+const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', PORT], {
+  env: {
+    ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: './.data-test', DEMO_DATA: '1',
+    APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Test Owner',
+  },
+});
+let log = '';
+server.stdout.on('data', (d) => (log += d));
+server.stderr.on('data', (d) => (log += d));
+
+let failed = 0;
+const check = (name, ok, extra = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  ' + extra}`);
+};
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let browser;
+try {
+  for (let i = 0; i < 60 && !(await fetch(URL + '/login').catch(() => null)); i++) await pause(250);
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  // As on a phone over plain http
+  await page.evaluateOnNewDocument(() => { delete Crypto.prototype.randomUUID; });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+  const body = () => page.evaluate(() => document.body.innerText);
+  const sees = (t) => page.waitForFunction((t) => document.body.innerText.includes(t), {}, t).then(() => true, () => false);
+  const tap = async (t, scope = '') => {
+    const h = await page.waitForSelector(`${scope} ::-p-text(${t})`, { visible: true });
+    await h.evaluate((e) => (e.closest('button,a') ?? e).click());
+  };
+  const field = (label) => page.waitForSelector(`dialog ::-p-aria([name="${label}"])`);
+  const type = async (label, text) => {
+    const h = await field(label);
+    await h.evaluate((e) => e.select?.());
+    await h.type(text);
+  };
+  const shot = async (name) => {
+    if (process.env.SHOTS) { await pause(400); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); }
+  };
+  // Measured element by element: mobile Chrome widens the page to hide overflow from scrollWidth.
+  const fits = () => page.evaluate((w) => ![...document.querySelectorAll('main *, header *, nav *')].some((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width && !e.classList.contains('sr') && (r.right > w + 1 || r.left < -1);
+  }), page.viewport().width);
+  const total = () => page.$eval('.hero-number', (e) => e.textContent);
+
+  // Locked
+  const locked = await fetch(URL + '/api/export', { redirect: 'manual' });
+  check('export is locked without PIN', locked.status === 302 && locked.headers.get('location').endsWith('/login'));
+  await page.goto(URL);
+  check('app opens on the PIN screen', page.url().endsWith('/login') && !(await body()).includes('Sharma'));
+  await shot('1-pin');
+  await page.type('#pin', '111111');
+  check('wrong PIN refused', await sees('That PIN is not right'));
+  await page.type('#pin', '482915');
+  check('right PIN opens cases', await sees('Gupta Builders Agreement'));
+  await shot('2-cases');
+  check('cases fit the screen', await fits());
+
+  // Add a case
+  await page.click('.add');
+  await tap('Save', 'dialog');
+  check('empty name refused', await sees('Enter the case name.'));
+  await type('Case name', 'Test & Sons <b>');
+  await type('Total amount', '1250000');
+  check('commas while typing', (await (await field('Total amount')).evaluate((e) => e.value)) === '12,50,000');
+  check('amount in words', await sees('= 12.5 lakh'));
+  await type('Description (optional)', '=1+1 note');
+  await shot('3-new-case');
+  await page.$eval('dialog form', (f) => { f.requestSubmit(); f.requestSubmit(); });
+  check('case saved and opened', (await sees('Case saved')) && (await sees('No payment yet.')));
+  check('serial number is next', (await body()).includes('No. 8 ·'));
+
+  // Payments
+  await tap('Add payment');
+  await type('Amount received', '500000');
+  await type('Description (optional)', 'UPI');
+  await shot('4-payment');
+  await page.$eval('dialog form', (f) => { f.requestSubmit(); f.requestSubmit(); });
+  await sees('Payment saved');
+  check('double tap saves once', (await page.$$('.rows li')).length === 1);
+  check('pending goes down', (await total()) === '₹7,50,000', await total());
+  await shot('5-case');
+  check('case fits the screen', await fits());
+  const wa = decodeURIComponent(await page.$eval('a[href*="wa.me"]', (a) => a.href));
+  check('WhatsApp statement', wa.includes('Pending: ₹7,50,000') && wa.includes(': ₹5,00,000'));
+
+  await tap('Add payment');
+  await tap('Full pending', 'dialog');
+  check('full pending fills in', (await (await field('Amount received')).evaluate((e) => e.value)) === '7,50,000');
+  await type('Amount received', '800000');
+  check('too much is pointed out', await sees('₹50,000 more than what is pending'));
+  await page.$eval('dialog input[type=date]', (e) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '2099-01-01');
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await tap('Save', 'dialog');
+  check('future date refused', await sees('This date is in the future.'));
+  await tap('Cancel', 'dialog');
+
+  await tap('UPI');
+  await type('Amount received', '100000.50');
+  await tap('Save', 'dialog');
+  await sees('₹11,49,999.50');
+  check('edit payment, with paise', (await total()) === '₹11,49,999.50', await total());
+  await tap('UPI');
+  await tap('Delete payment', 'dialog');
+  await sees('Payment deleted');
+  check('delete payment', (await total()) === '₹12,50,000', await total());
+  await tap('Undo');
+  await sees('Restored');
+  check('undo brings it back', (await total()) === '₹11,49,999.50', await total());
+
+  // No internet: the form must stay open with what he typed
+  await tap('Add payment');
+  await type('Amount received', '7000');
+  await page.setOfflineMode(true);
+  await tap('Save', 'dialog');
+  const told = await sees('Check the internet connection');
+  const kept = await (await field('Amount received')).evaluate((e) => e.value);
+  await page.setOfflineMode(false);
+  await tap('Save', 'dialog');
+  await sees('Payment saved');
+  check('offline keeps the entry, retry saves it once', told && kept === '7,000' && (await page.$$('.rows li')).length === 2);
+
+  // Navigation and search
+  await page.goBack();
+  check('swipe back returns to the list', await page.waitForSelector('.search input', { visible: true }).then(() => true));
+  await page.type('.search input', 'gupta');
+  check('search', (await page.$$('.ledger li')).length === 1);
+  await page.$eval('.search input', (e) => e.select());
+  await page.type('.search input', 'zzz');
+  check('search with no match', await sees('No case matches'));
+
+  // Overview, compared with the database's own rows from the export
+  await tap('Overview');
+  await sees('Still to receive');
+  await shot('6-overview');
+  check('overview fits the screen', await fits());
+  const csv = await page.evaluate(() => fetch('/api/export').then((r) => r.text()));
+  const lines = csv.trim().split('\r\n').slice(1).map((l) => l.match(/"(?:[^"]|"")*"|[^,]+/g));
+  const pendingSum = lines.reduce((s, l) => s + (l[5] === '""' ? 0 : Number(l[5])), 0);
+  const shown = Number((await total()).replace(/[₹,]/g, ''));
+  check('overview total equals the export', shown === pendingSum && shown > 0, `${shown} vs ${pendingSum}`);
+  check('export blocks formulas', csv.includes(`"'=1+1 note"`));
+  await page.evaluate(() => scrollTo(0, 620));
+  await shot('7-overview-lower');
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.click('[aria-label="Hide amounts"]');
+  const covered = await body();
+  check('hide amounts hides every figure', !/₹[\d]/.test(covered) && !/lakh|crore/.test(covered), covered.match(/.*(₹\d|lakh|crore).*/)?.[0]);
+  await shot('8-hidden');
+  await page.click('[aria-label="Hide amounts"]');
+
+  // Delete a case and undo
+  await tap('Cases', 'nav');
+  await page.$eval('.search input', (e) => e.select());
+  await page.type('.search input', 'Test');
+  await tap('Test & Sons');
+  await tap('Edit');
+  await tap('Delete case', 'dialog');
+  await sees('Case deleted');
+  check('delete case', !(await page.$$eval('.ledger li', (l) => l.map((e) => e.innerText).join())).includes('Test & Sons'));
+  await tap('Undo');
+  await sees('Restored');
+  check('undo delete case', (await body()).includes('Test & Sons'));
+
+  // Small iPhone, crore amounts, dark mode
+  await page.click('.add');
+  await type('Case name', 'Very Long Name Infrastructure Development Corporation Limited');
+  await type('Total amount', '999999999999');
+  await tap('Save', 'dialog');
+  await sees('Case saved');
+  await page.setViewport({ width: 320, height: 568, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const smallDetail = await fits();
+  await page.goto(URL);
+  const smallList = await fits();
+  await shot('9-small');
+  await page.goto(URL + '/?tab=overview');
+  await shot('9-small-overview');
+  check('huge amounts fit a small iPhone', smallDetail && smallList && (await fits()), `${smallDetail} ${smallList}`);
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await page.goto(URL);
+  await shot('10-dark');
+  await page.setViewport({ width: 1200, height: 800 });
+  await shot('11-desktop');
+
+  // Lock, then guess
+  await page.goto(URL + '/?tab=overview');
+  await tap('Lock');
+  await page.waitForSelector('#pin');
+  await page.goto(URL);
+  check('lock signs out', page.url().endsWith('/login'));
+  for (let i = 0; i < 5; i++) {
+    await page.waitForSelector('#pin');
+    await page.type('#pin', '00000' + i);
+    await page.waitForFunction(() => document.querySelector('#pin-message').textContent !== 'Opening…' && document.querySelector('#pin').value === '');
+  }
+  await page.type('#pin', '482915');
+  check('guessing locks the PIN screen', await sees('Too many tries'));
+
+  const real = errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e));
+  check('no browser errors', !real.length, real.join(' | '));
+  check('no server errors', !/⨯|Error:/.test(log), log.slice(-800));
+} catch (e) {
+  failed++;
+  console.log('STOPPED', e.message, '\n', log.slice(-800));
+  if (process.env.SHOTS && browser) await (await browser.pages()).at(-1).screenshot({ path: process.env.SHOTS + '/stopped.png' });
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(failed ? `${failed} failed` : 'All passed');
+process.exit(failed ? 1 : 0);

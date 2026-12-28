@@ -1,0 +1,150 @@
+'use client';
+
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { groupDigits, inWords, parseAmount, rupees } from '@/lib/format';
+
+export const HideAmounts = createContext(false);
+
+export function Money({ value }: { value: number }) {
+  return useContext(HideAmounts) ? (
+    <span className="money" aria-label="Amount hidden">₹&#8202;•••••</span>
+  ) : (
+    <span className="money">{rupees(value)}</span>
+  );
+}
+
+/** The big number on the red block. Shrinks for long amounts, so it always fits on one line. */
+export function HeroAmount({ value }: { value: number }) {
+  return (
+    <p className="hero-number" style={{ '--chars': rupees(value).length } as React.CSSProperties}>
+      <Money value={value} />
+    </p>
+  );
+}
+
+export function Meter({ received, total }: { received: number; total: number }) {
+  const share = total ? Math.min(1, received / total) : 0;
+  return (
+    <div className="meter" role="img" aria-label={`${Math.floor(share * 100)}% received`}>
+      <span style={{ width: `${share * 100}%` }} />
+    </div>
+  );
+}
+
+const paths = {
+  plus: 'M12 5v14M5 12h14',
+  back: 'M15 5l-7 7 7 7',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5',
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
+  eyeOff: 'M4 4l16 16M9.9 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.6M6.3 7.5A15.6 15.6 0 0 0 2.5 12S6 18.5 12 18.5a9.300 9.300 0 0 0 4.600-1.200',
+  cases: 'M5 4h14v16H5zM9 4v16M12 9h4M12 13h4',
+  overview: 'M5 20v-7M12 20V5M19 20v-10',
+  check: 'M5 12.500l4.500 4.500L19 7.500',
+  chat: 'M4 20l1.300-4A8 8 0 1 1 8.200 18.800z',
+  download: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14',
+};
+
+export function Icon({ name, size = 24 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+/** An iPhone-style sheet. Save sits at the top, so the keyboard never covers it. */
+export function Sheet(props: {
+  title: string;
+  onClose: () => void;
+  onSave: () => Promise<string | null>;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    const problem = await props.onSave();
+    saving.current = false;
+    if (problem === null) return; // the parent has closed this sheet
+    setBusy(false);
+    setError(problem);
+  }
+
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby="sheet-title"
+      onCancel={(e) => { e.preventDefault(); if (!saving.current) props.onClose(); }}>
+      <form onSubmit={submit} onInput={() => setError('')} noValidate>
+        <header>
+          <button type="button" className="text-button" onClick={props.onClose} disabled={busy}>Cancel</button>
+          <h2 id="sheet-title">{props.title}</h2>
+          <button type="submit" className="text-button strong" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+        </header>
+        <div className="sheet-body">
+          <p className="form-error" role="alert">{error}</p>
+          {props.children}
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="field">
+      <label>
+        <span>{label}</span>
+        {children}
+      </label>
+      {hint && <div className="hint">{hint}</div>}
+    </div>
+  );
+}
+
+/** Adds commas while typing and says the size in words, so an extra zero is easy to spot. */
+export function AmountField(props: {
+  label: string;
+  value: string;
+  onChange: (text: string) => void;
+  autoFocus?: boolean;
+  children?: React.ReactNode;
+}) {
+  const words = inWords(parseAmount(props.value) || 0);
+  return (
+    <Field label={props.label} hint={<><span className="words">{words && `= ${words}`}</span>{props.children}</>}>
+      <div className="amount-input">
+        <b aria-hidden="true">₹</b>
+        <input
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0"
+          autoFocus={props.autoFocus}
+          value={props.value}
+          onChange={(e) => {
+            const input = e.target;
+            // Keep the cursor beside the same digit after commas move.
+            const before = input.value.slice(0, input.selectionStart ?? 0).replace(/[^\d.]/g, '').length;
+            const next = groupDigits(input.value);
+            props.onChange(next);
+            requestAnimationFrame(() => {
+              let at = 0;
+              for (let seen = 0; at < next.length && seen < before; at++) if (next[at] !== ',') seen++;
+              if (document.activeElement === input) input.setSelectionRange(at, at);
+            });
+          }}
+        />
+      </div>
+    </Field>
+  );
+}
