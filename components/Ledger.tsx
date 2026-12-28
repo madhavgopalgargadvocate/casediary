@@ -58,7 +58,9 @@ export function Ledger({ initial, profile, alertKey }: {
   const [hidden, setHidden] = useState(false);
 
   // The address holds the current screen, so the iPhone's swipe-back works.
-  const params = useSearchParams();
+  // Kept here as well, because Next misses a change made in the first moment after opening.
+  const [search, setSearch] = useState(useSearchParams().toString());
+  const params = new URLSearchParams(search);
   const asked = params.get('tab') ?? '';
   const tab: Tab = Object.hasOwn(TABS, asked) ? (asked as Tab) : 'cases';
   const current = cases.find((c) => c.id === Number(params.get('case')));
@@ -67,18 +69,22 @@ export function Ledger({ initial, profile, alertKey }: {
 
   const urlOf = (t: Tab) => (t === 'cases' ? '/' : `/?tab=${t}`);
   const tabUrl = urlOf(tab);
+  function go(how: 'pushState' | 'replaceState', url: string) {
+    window.history[how](null, '', url);
+    setSearch(url.split('?')[1] ?? '');
+  }
   function openCase(id: number) {
     listScroll.current = window.scrollY;
     pushed.current = true;
-    window.history.pushState(null, '', `${tabUrl}${tab === 'cases' ? '?' : '&'}case=${id}`);
+    go('pushState', `${tabUrl}${tab === 'cases' ? '?' : '&'}case=${id}`);
   }
   function closeCase() {
     if (pushed.current) window.history.back();
-    else window.history.replaceState(null, '', tabUrl);
+    else go('replaceState', tabUrl);
     pushed.current = false;
   }
   function showTab(next: Tab) {
-    window.history.replaceState(null, '', urlOf(next));
+    go('replaceState', urlOf(next));
     window.scrollTo(0, 0);
   }
 
@@ -94,8 +100,13 @@ export function Ledger({ initial, profile, alertKey }: {
       if (document.visibilityState === 'visible')
         refresh().then((r) => r?.ok && setCases(r.cases)).catch(() => {});
     };
+    const onBack = () => setSearch(window.location.search);
     document.addEventListener('visibilitychange', onShow);
-    return () => document.removeEventListener('visibilitychange', onShow);
+    window.addEventListener('popstate', onBack);
+    return () => {
+      document.removeEventListener('visibilitychange', onShow);
+      window.removeEventListener('popstate', onBack);
+    };
   }, []);
 
   useEffect(() => {
