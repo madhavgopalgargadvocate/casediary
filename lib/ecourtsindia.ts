@@ -2,7 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { query } from './db';
 import { readCourtAnswer, type CourtAnswer } from './ecourts';
-import { daysBetween, today } from './format';
+import { today } from './format';
 import type { Case } from './types';
 
 // ecourtsindia.com is a private company that sells court data. It gets only CNR numbers from here.
@@ -48,17 +48,6 @@ const isFresh = (p?: Progress) =>
 
 const note = (c: Case, text: string) =>
   query('update cases set ecourts_note=$1, ecourts_checked_at=now() where id=$2', [text, c.id]);
-
-/** Whether tonight's run should pay for a check of this case. */
-export function needsCheck(c: Case, now: string) {
-  if (!c.cnr || c.ecourtsStatus === 'DISPOSED' || c.ecourtsOn === now) return false;
-  const open = c.hearings.filter((h) => !h.closed).map((h) => h.date).sort();
-  const since = c.ecourtsOn ? daysBetween(c.ecourtsOn, now) : Infinity;
-  const passed = open.filter((d) => d < now).at(-1);
-  // Every evening for five days after court, because eCourts can take a few days. Then weekly.
-  if (passed) return daysBetween(passed, now) <= 5 || since >= 7;
-  return !open.length && since >= 7;
-}
 
 /**
  * Asks for fresh data for these cases, waits for it, and fills in the diary.

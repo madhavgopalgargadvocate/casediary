@@ -6,8 +6,10 @@ import { query } from './db';
 const COOKIE = 'ledger_session';
 const DAYS = 30;
 
-const same = (a: string, b: string) =>
-  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+function same(a: string, b: string) {
+  const [x, y] = [Buffer.from(a), Buffer.from(b)];
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 type Config = { secret: string; isPin: (pin: string) => boolean; key: string };
 

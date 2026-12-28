@@ -11,7 +11,7 @@ import jsQR from 'jsqr';
 import puppeteer from 'puppeteer-core';
 import sharp from 'sharp';
 import { generateVAPIDKeys } from 'web-push';
-import { findNextDate, readCourtAnswer } from '../lib/ecourts.ts';
+import { findNextDate, needsCheck, readCourtAnswer } from '../lib/ecourts.ts';
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
 
 const PORT = 3199;
@@ -115,6 +115,17 @@ check('CNR numbers', cleanCnr('mhau01-999999-2015') === 'MHAU019999992015' && cl
   const read = (next, more, now = NOW) => readCourtAnswer(caseAnswer(cnr, { next, more }), cnr, now);
   check('reads the eCourts answer', read('2027-01-04').next === '2027-01-04' && read('2027-01-04').caseNo === 'CS 77/2026' && read('2026-12-01').next === null
     && read(null).next === null && read('2027-01-04', { caseStatus: 'DISPOSED' }).next === null && read('2027-01-04', { cnr: 'DLND020047882016' }) === null && readCourtAnswer(null, cnr, NOW) === null);
+}
+
+{
+  // [last checked, open dates, eCourts status, wanted]
+  const c = [
+    [null, ['2026-12-27'], '', true], ['2026-12-27', ['2026-12-24'], '', true], ['2026-12-28', ['2026-12-27'], '', false],
+    ['2026-12-25', ['2026-12-10'], '', false], ['2026-12-21', ['2026-12-10'], '', true], [null, ['2027-01-04'], '', false],
+    [null, ['2026-12-28'], '', false], [null, [], '', true], ['2026-12-10', [], '', false], ['2026-11-20', [], '', true],
+    [null, ['2026-12-27'], 'DISPOSED', false],
+  ].map(([ecourtsOn, open, ecourtsStatus, want]) => needsCheck({ cnr: 'X', ecourtsOn, ecourtsStatus, hearings: open.map((date) => ({ date, closed: false })) }, NOW) === want);
+  check('credit is used only when a check is due', c.every(Boolean), c.join());
 }
 
 let browser;
@@ -448,6 +459,8 @@ try {
   check('other devices are signed out', other.url().endsWith('/login'));
   await other.type('#pin', '482915');
   check('old PIN stops working', await other.waitForFunction(() => document.body.innerText.includes('That PIN is not right')).then(() => true));
+  const hindi = await fetch(URL, { headers: { cookie: `ledger_session=${Date.now() + 1e6}.${encodeURIComponent('१'.repeat(64))}` }, redirect: 'manual' });
+  check('odd characters do not break sign-in', hindi.status === 307, hindi.status);
   await other.type('#pin', '735102');
   check('new PIN works', await other.waitForSelector('.tabbar').then(() => true));
   await tap('Sign out other devices', 'main');

@@ -1,7 +1,8 @@
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
 import { getCases } from '@/lib/data';
 import { query } from '@/lib/db';
-import { checkCases, needsCheck } from '@/lib/ecourtsindia';
+import { needsCheck } from '@/lib/ecourts';
+import { checkCases } from '@/lib/ecourtsindia';
 import { clearOldFiles } from '@/lib/files';
 import { today } from '@/lib/format';
 

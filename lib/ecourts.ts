@@ -1,3 +1,6 @@
+import { daysBetween } from './format.ts';
+import type { Case } from './types';
+
 /** Official "case status by SMS" service, as shown on services.ecourts.gov.in */
 export const smsLink = (cnr: string) => `sms:9766899899?&body=${encodeURIComponent(`ECOURTS ${cnr}`)}`;
 
@@ -59,4 +62,16 @@ export function readCourtAnswer(data: any, cnr: string, now: string): CourtAnswe
     caseNo: number && `${words(c.caseTypeRaw, 30) || words(c.caseType, 30)} ${number}`.trim(),
     business,
   };
+}
+
+/** Whether tonight's run should pay for a check of this case. */
+export function needsCheck(c: Pick<Case, 'cnr' | 'ecourtsOn' | 'ecourtsStatus' | 'hearings'>, now: string) {
+  if (!c.cnr || c.ecourtsStatus === 'DISPOSED' || c.ecourtsOn === now) return false;
+  const open = c.hearings.filter((h) => !h.closed).map((h) => h.date).sort();
+  const since = c.ecourtsOn ? daysBetween(c.ecourtsOn, now) : Infinity;
+  const passed = open.filter((d) => d < now).at(-1);
+  // Every evening for five days after court, because eCourts can take a few days. Then weekly.
+  if (passed) return daysBetween(passed, now) <= 5 || since >= 7;
+  // With no date to follow, once and then monthly.
+  return !open.length && since >= 30;
 }
