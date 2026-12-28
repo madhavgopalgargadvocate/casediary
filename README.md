@@ -47,6 +47,10 @@ On the iPhone, open the address in Safari, tap Share, then **Add to Home Screen*
 
 CNR numbers are sent to that company. By its price list in December 2026 a check costs about ₹1.65 + GST. At most 20 cases are checked in an evening, and a date typed by hand is never replaced without a tap.
 
+## Updating the live app
+
+The repository is private and Vercel's free plan accepts only the account owner's commits. So put each change in a pull request, and merge it from Ankur's GitHub account with **Create a merge commit** (not squash or rebase, which keep the other author). The app updates by itself about half a minute later.
+
 ## Good to know
 
 - `APP_PIN` is the first PIN. Once it is changed in Settings, the new one is kept (hashed) in the database.
