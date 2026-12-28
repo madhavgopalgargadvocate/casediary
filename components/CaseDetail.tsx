@@ -5,11 +5,12 @@ import { statementLink } from '@/lib/share';
 import type { Case, Payment } from '@/lib/types';
 import { HeroAmount, Icon, Meter, Money } from './ui';
 
-export function CaseDetail({ item: c, onAddPayment, onEditPayment, onPromise }: {
+export function CaseDetail({ item: c, onAddPayment, onEditPayment, onPromise, onCalendar }: {
   item: Case;
   onAddPayment: () => void;
   onEditPayment: (p: Payment) => void;
   onPromise: () => void;
+  onCalendar: () => void;
 }) {
   return (
     <>
@@ -43,6 +44,14 @@ export function CaseDetail({ item: c, onAddPayment, onEditPayment, onPromise }: 
                 )}
               </button>
             </li>
+            {c.promised && c.promised > today() && (
+              <li>
+                <button onClick={onCalendar}>
+                  <span className="when">Add to iPhone Calendar</span>
+                  <span className="when"><Icon name="calendar" size={22} /></span>
+                </button>
+              </li>
+            )}
           </ul>
         </section>
       )}

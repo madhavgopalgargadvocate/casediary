@@ -1,6 +1,7 @@
 // Drives the built app in Chrome at iPhone size, on a throwaway local database.
 // Run `npm run build` first. Set SHOTS to a folder to keep screenshots.
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
@@ -182,6 +183,26 @@ try {
   await page.waitForFunction(() => !document.querySelector('dialog'));
   check('payment sets the next promise', (await promiseRow()).includes('Tomorrow'), await promiseRow());
   await shot('14-case-promise');
+
+  // Calendar file, fetched without the sign-in cookie, as Safari would
+  const asked = page.waitForRequest((r) => r.url().includes('/api/calendar/'));
+  await tap('Add to iPhone Calendar');
+  const link = (await asked).url();
+  const file = await fetch(link);
+  const ics = await file.text();
+  const day = until(1).replaceAll('-', '');
+  check('calendar file opens without sign-in', file.status === 200 && file.headers.get('content-type').startsWith('text/calendar'));
+  check('calendar event is 10 am India time with an alert', ics.includes(`DTSTART:${day}T043000Z`) && ics.includes(`DTEND:${day}T050000Z`) && ics.includes('BEGIN:VALARM'), ics);
+  check('calendar file is well formed', ics.endsWith('END:VCALENDAR\r\n') && !/[^\r]\n/.test(ics)
+    && ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75) && ics.replaceAll('\r\n ', '').includes('Pending ₹11\\,40\\,999.50'), ics);
+  const [, id, end, mac] = link.match(/calendar\/(\d+)-(\d+)-(\w+)/);
+  const status = (t) => fetch(`${URL}/api/calendar/${t}/promise.ics`).then((r) => r.status);
+  const old = Date.now() - 1000;
+  const oldMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`calendar:${id}:${old}`).digest('hex');
+  const goodMac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(`calendar:${id}:${end}`).digest('hex');
+  check('calendar link works for one case only, and expires', goodMac === mac
+    && (await status(`5-${end}-${mac}`)) === 404 && (await status(`${id}-${old}-${oldMac}`)) === 404);
+  check('app stays open after the calendar', (await promiseRow())?.includes('Tomorrow'));
 
   // Navigation and search
   await page.goBack();

@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { refresh, setDeleted } from '@/app/actions';
+import { calendarLink, refresh, setDeleted } from '@/app/actions';
 import { hourNow } from '@/lib/format';
 import type { Case, Payment, Result } from '@/lib/types';
 import { CaseDetail } from './CaseDetail';
@@ -102,6 +102,15 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
     if (error) say(error);
   }
 
+  async function addToCalendar(id: number) {
+    try {
+      const link = await calendarLink(id);
+      if (link) window.location.assign(link);
+    } catch {
+      say('Could not open the calendar. Check the internet connection.');
+    }
+  }
+
   const toggleHidden = () => {
     localStorage.setItem('hide-amounts', hidden ? '0' : '1');
     setHidden(!hidden);
@@ -133,6 +142,7 @@ export function Ledger({ initial, owner }: { initial: Case[]; owner: string }) {
           <CaseDetail item={current}
             onAddPayment={() => setOpen({ sheet: 'payment', of: current })}
             onPromise={() => setOpen({ sheet: 'promise', of: current })}
+            onCalendar={() => addToCalendar(current.id)}
             onEditPayment={(item) => setOpen({ sheet: 'payment', of: current, item })} />
         ) : tab === 'overview' ? (
           <Overview cases={cases} owner={owner} onOpen={openCase} />

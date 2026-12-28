@@ -59,6 +59,23 @@ export async function signIn(pin: string): Promise<{ error: string } | null> {
   return null;
 }
 
+// The iPhone may open a calendar file in Safari, where he is not signed in. So the link
+// itself carries permission, for one case and ten minutes.
+export function calendarToken(caseId: number) {
+  const c = config();
+  if (!c) throw new Error('Not set up');
+  const expires = Date.now() + 10 * 60000;
+  return `${caseId}-${expires}-${sign(`calendar:${caseId}:${expires}`, c)}`;
+}
+
+/** The case a calendar link is for, or null when the link is wrong or old. */
+export function readCalendarToken(token: string) {
+  const c = config();
+  const m = /^(\d{1,9})-(\d{13})-([0-9a-f]{64})$/.exec(token);
+  if (!c || !m || !same(m[3], sign(`calendar:${m[1]}:${m[2]}`, c)) || Number(m[2]) < Date.now()) return null;
+  return Number(m[1]);
+}
+
 export async function signOut() {
   (await cookies()).delete(COOKIE);
 }

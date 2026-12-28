@@ -4,6 +4,7 @@ A phone-first app to track cases, part payments and what is still pending.
 
 - **Cases:** serial no., name, date, total, received, pending and description. Open a case to add dated payments.
 - **Promised date:** set the day a client promised to pay. Late promises and the next 7 days show in Overview.
+  **Add to iPhone Calendar** creates an event at 10:00 am India time on that day.
 - **Overview:** total pending, this month's receipts, a six-month chart, who has waited longest, and an Excel download.
 
 ## Run on your computer

@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { isSignedIn, signIn, signOut } from '@/lib/auth';
+import { calendarToken, isSignedIn, signIn, signOut } from '@/lib/auth';
 import { getCases } from '@/lib/data';
 import { query } from '@/lib/db';
 import { today } from '@/lib/format';
@@ -133,6 +133,12 @@ export async function savePromise(caseId: number, promised: string | null) {
       ),
     ),
   );
+}
+
+/** A short-lived link to the calendar file for a promised date */
+export async function calendarLink(caseId: number) {
+  if (!(await isSignedIn())) redirect('/login');
+  return `/api/calendar/${calendarToken(whole(caseId))}/promise.ics`;
 }
 
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */
