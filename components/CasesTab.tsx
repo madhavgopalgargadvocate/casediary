@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { niceDate, promiseWhen, today } from '@/lib/format';
 import type { Case } from '@/lib/types';
-import { Icon, Money } from './ui';
+import { Icon, Money, Staff } from './ui';
 
 export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id: number) => void; onAdd: () => void }) {
+  const staff = useContext(Staff);
   const [search, setSearch] = useState('');
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = cases.filter((c) => {
@@ -13,6 +14,7 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
     return words.every((w) => text.includes(w));
   });
 
+  if (!cases.length && staff) return <div className="empty"><h2>No cases yet</h2><p>Cases appear here once they are added.</p></div>;
   if (!cases.length)
     return (
       <div className="empty">
@@ -42,7 +44,7 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
                     {c.promised < today() ? `Promised payment ${promiseWhen(c.promised, today())}` : `Promised ${niceDate(c.promised)}`}
                   </small>
                 )}
-                <span className="figures">
+                {staff ? <small>{[c.caseNo, c.clientName].filter(Boolean).join(' · ')}</small> : <span className="figures">
                   <span><small>Total</small><Money value={c.total} /></span>
                   <span className={c.received ? 'got' : undefined}><small>Received</small><Money value={c.received} /></span>
                   {c.pending > 0 ? (
@@ -50,7 +52,7 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
                   ) : (
                     <span className="got"><small>Pending</small><span className="cleared"><Icon name="check" size={16} />Cleared</span></span>
                   )}
-                </span>
+                </span>}
               </span>
             </button>
           </li>

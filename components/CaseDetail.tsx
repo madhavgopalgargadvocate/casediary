@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { ECOURTS_SITE, smsLink } from '@/lib/ecourts';
 import { fileSize, longDate, niceDate, promiseWhen, showMobile, today } from '@/lib/format';
 import { hearingLink, statementLink } from '@/lib/share';
 import type { Case, CaseFile, Hearing, Payment } from '@/lib/types';
-import { HeroAmount, Icon, Meter, Money } from './ui';
+import { HeroAmount, Icon, Meter, Money, Staff } from './ui';
 
 export function CaseDetail({ item: c, owner, canCheck, ...on }: {
   item: Case;
@@ -30,6 +30,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
   onDelete: () => void;
 }) {
   const now = today();
+  const staff = useContext(Staff);
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState(false);
   const other = c.ecourtsNext && c.ecourtsNext >= now && !c.hearings.some((h) => h.date === c.ecourtsNext) ? c.ecourtsNext : null;
@@ -39,17 +40,19 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
       <section className="hero">
         <h1>{c.name}</h1>
         <p className="soft">No. {c.id} · {niceDate(c.date)}</p>
+        {!staff && <>
         <p className="hero-label">{c.pending > 0 ? 'Pending' : 'Fully received'}</p>
         <HeroAmount value={c.pending > 0 ? c.pending : c.received} />
         <Meter received={c.received} total={c.total} />
         <p className="soft"><Money value={c.received} /> received of <Money value={c.total} /></p>
+        </>}
       </section>
-      <div className="actions">
+      {!staff && <div className="actions">
         <button className="button" onClick={on.onAddPayment}><Icon name="plus" size={20} />Add payment</button>
         <a className="button quiet" href={statementLink(c)} target="_blank" rel="noreferrer">
           <Icon name="chat" size={20} />WhatsApp
         </a>
-      </div>
+      </div>}
       {c.pending > 0 && (
         <section className="block">
           <ul className="rows">
@@ -143,7 +146,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
           <p className="description">{c.description}</p>
         </section>
       )}
-      <section className="block">
+      {!staff && <section className="block">
         <div className="heading">
           <h2>Payments received</h2>
           {c.pending > 0 && <button className="chip" onClick={on.onCollect}><Icon name="qr" size={18} />UPI QR</button>}
@@ -162,7 +165,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
         ) : (
           <p className="nothing">No payment yet.</p>
         )}
-      </section>
+      </section>}
 
       <section className="block">
         <div className="heading">
@@ -234,7 +237,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
 
       <div className="actions">
         <button className="button quiet" onClick={on.onEdit}><Icon name="edit" size={20} />Edit case</button>
-        <button className="button quiet danger" onClick={on.onDelete}><Icon name="trash" size={20} />Delete case</button>
+        {!staff && <button className="button quiet danger" onClick={on.onDelete}><Icon name="trash" size={20} />Delete case</button>}
       </div>
     </>
   );

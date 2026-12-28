@@ -1,15 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo } from '@/app/actions';
+import { useContext, useEffect, useState } from 'react';
+import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo, staffAccess } from '@/app/actions';
 import { fileSize } from '@/lib/format';
 import type { Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
-import { Icon } from './ui';
+import { Icon, Staff } from './ui';
 
 export { keepAlerts };
 
-export function Settings({ owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+  /** Null until there is a staff PIN */
+  staffOn: boolean | null;
+  onStaffOn: (on: boolean) => void;
   owner: string;
   upi: string;
   /** Null when the ecourtsindia.com key is missing */
@@ -18,15 +21,16 @@ export function Settings({ owner, upi, autoCheck, onAutoCheck, alertKey, send, s
   alertKey: string;
   send: (change: () => Promise<Result>, done: () => void) => Promise<string | null>;
   say: (text: string) => void;
-  onOpen: (sheet: 'name' | 'pin' | 'upi') => void;
+  onOpen: (sheet: 'name' | 'pin' | 'upi' | 'staff') => void;
   onAsk: (ask: { title: string; text: string; action: string; onYes: () => void }) => void;
   onAsked: () => void;
 }) {
+  const staff = useContext(Staff);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
   const deleted = info?.deleted;
   const [failed, setFailed] = useState(false);
   const load = () => settingsInfo().then((i) => i && setInfo(i), () => setFailed(true));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (!staff) load(); }, [staff]);
 
   async function restore(d: Deleted) {
     const problem = await send(() => setDeleted(d.kind, d.id, false), () => say('Restored'));
@@ -54,6 +58,27 @@ export function Settings({ owner, upi, autoCheck, onAutoCheck, alertKey, send, s
           onYes: () => { onAsked(); switchCheck(); },
         });
 
+  async function switchStaff(on: boolean) {
+    onAsked();
+    try {
+      await staffAccess(on);
+      onStaffOn(on);
+      say(on ? 'Staff can open the app' : 'Staff are signed out');
+    } catch {
+      say('Not saved. Check the internet connection.');
+    }
+  }
+
+  const askStaff = () =>
+    staffOn
+      ? onAsk({
+          title: 'Turn off the staff login?',
+          text: 'Staff phones are signed out at once. Nothing they entered is lost.',
+          action: 'Turn off',
+          onYes: () => switchStaff(false),
+        })
+      : switchStaff(true);
+
   const endOthers = () =>
     onAsk({
       title: 'Sign out other devices?',
@@ -70,6 +95,19 @@ export function Settings({ owner, upi, autoCheck, onAutoCheck, alertKey, send, s
         }
       },
     });
+
+  if (staff)
+    return (
+      <div className="settings">
+        <section className="block">
+          <h2>Staff login</h2>
+          <p className="soft">You can see and update cases, court dates and papers.</p>
+          <ul className="rows">
+            <li><button onClick={() => logout()}><b>Lock the app</b><Icon name="forward" size={18} /></button></li>
+          </ul>
+        </section>
+      </div>
+    );
 
   return (
     <div className="settings">
@@ -110,6 +148,22 @@ export function Settings({ owner, upi, autoCheck, onAutoCheck, alertKey, send, s
           <li><button onClick={() => onOpen('pin')}><b>Change PIN</b><Icon name="forward" size={18} /></button></li>
           <li><button onClick={endOthers}><b>Sign out other devices</b><Icon name="forward" size={18} /></button></li>
           <li><button onClick={() => logout()}><b>Lock the app</b><Icon name="forward" size={18} /></button></li>
+        </ul>
+      </section>
+
+      <section className="block">
+        <h2>Staff login</h2>
+        <ul className="rows split">
+          {staffOn !== null && (
+            <li>
+              <div className="info">
+                <b>{staffOn ? 'Staff can open the app' : 'Staff login is off'}</b>
+                <small>Staff see cases, court dates and papers. They never see amounts and cannot delete.</small>
+              </div>
+              <button className="chip" onClick={askStaff}>{staffOn ? 'Turn off' : 'Turn on'}</button>
+            </li>
+          )}
+          <li><button onClick={() => onOpen('staff')}><b>{staffOn === null ? 'Set a staff PIN' : 'Change staff PIN'}</b><Icon name="forward" size={18} /></button></li>
         </ul>
       </section>
 

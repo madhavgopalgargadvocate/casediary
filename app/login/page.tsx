@@ -1,9 +1,9 @@
 import { redirect } from 'next/navigation';
-import { isConfigured, isSignedIn } from '@/lib/auth';
+import { getRole, isConfigured } from '@/lib/auth';
 import { LoginForm } from './LoginForm';
 
 export default async function LoginPage() {
-  if (await isSignedIn()) redirect('/');
+  if (await getRole()) redirect('/');
   return (
     <main className="login">
       <img src="/icon-192.png" alt="" width={72} height={72} />

@@ -1,14 +1,14 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { isSignedIn, linkToken, setPin, signIn, signOut, signOutOthers } from '@/lib/auth';
+import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { getCases, getDeleted } from '@/lib/data';
+import { casesFor, getCases, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
 import { cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, takeEcourtsDate } from '@/lib/ecourtsindia';
 import { STORAGE_LIMIT } from '@/lib/files';
-import type { Done, Kind, Result } from '@/lib/types';
+import type { Done, Kind, Result, Role } from '@/lib/types';
 
 const MAX = 999999999999; // fits numeric(14,2)
 
@@ -39,12 +39,14 @@ function key(v: unknown) {
   return v;
 }
 
-/** Checks the session, runs the change, and returns the fresh list. */
-async function run(change?: () => Promise<number | void>): Promise<Result> {
-  if (!(await isSignedIn())) redirect('/login');
+/** Checks who is asking, runs the change, and returns the fresh list. Staff are refused unless it says 'staff'. */
+async function run(change?: () => Promise<number | void>, allow: Role = 'owner'): Promise<Result> {
+  const role = await getRole();
+  if (!role) redirect('/login');
+  if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    return { ok: true, cases: await getCases(), id };
+    return { ok: true, cases: await casesFor(role), id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     console.error(error);
@@ -58,7 +60,7 @@ function found(rows: Record<string, any>[]) {
 }
 
 export async function refresh() {
-  return run();
+  return run(undefined, 'staff');
 }
 
 type CaseInput = { id?: number; key: string; name: string; date: string; total: number;
@@ -72,14 +74,16 @@ export async function saveCase(input: CaseInput) {
     if (mobile === null) throw new Invalid('Check the mobile number. It needs 10 digits.');
     const cnr = cleanCnr(text(input.cnr, 40));
     if (cnr === null) throw new Invalid('Check the CNR number. It has 16 letters and digits.');
+    const staff = (await getRole()) !== 'owner';
+    if (staff && input.id === undefined) throw new Invalid('Only the owner can add a case.');
     const values = [
-      name, date(input.date), amount(input.total, 'total amount'), text(input.description, 2000),
+      name, date(input.date), staff ? null : amount(input.total, 'total amount'), text(input.description, 2000),
       text(input.clientName, 200), mobile, text(input.caseNo, 100), cnr,
     ];
     if (input.id !== undefined)
       return found(
         await query(
-          `update cases set name=$1, case_date=$2::date, total_amount=$3, description=$4,
+          `update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount), description=$4,
              client_name=$5, client_mobile=$6, case_no=$7, cnr=$8,
              ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
              ecourts_next=case when cnr=$8 then ecourts_next end,
@@ -102,7 +106,7 @@ export async function saveCase(input: CaseInput) {
         [...values, k],
       ),
     );
-  });
+  }, 'staff');
 }
 
 type PaymentInput = { id?: number; key: string; caseId: number; amount: number; date: string; note: string; /** Next promised day. Used only for a new payment. */ promised: string | null };
@@ -179,7 +183,7 @@ export async function saveHearing(input: HearingInput) {
         [...values, key(input.key), whole(input.caseId)],
       ),
     );
-  });
+  }, 'staff');
 }
 
 type CloseInput = { id: number; key: string; outcome: string; next: string | null; purpose: string };
@@ -201,12 +205,13 @@ export async function closeHearing(input: CloseInput) {
         [text(input.outcome, 2000), whole(input.id), dateOrNone(input.next), text(input.purpose, 200), key(input.key)],
       ),
     ),
+    'staff',
   );
 }
 
 /** What Settings shows besides the profile */
 export async function settingsInfo() {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   const [deleted, [used]] = await Promise.all([
     getDeleted(),
     query(`select coalesce(sum(size),0)::float8 as bytes, count(*)::int as files,
@@ -218,7 +223,7 @@ export async function settingsInfo() {
 
 /** A link to one file that works for ten minutes, also where he is not signed in */
 export async function fileLink(id: number) {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await getRole())) redirect('/login');
   const [file] = await query('select type from files where id=$1 and deleted_at is null', [whole(id)]);
   if (!file) return null;
   return `/api/files/${await linkToken('f', id)}/${file.type === 'application/pdf' ? 'file.pdf' : 'photo.jpg'}`;
@@ -229,11 +234,11 @@ export async function renameFile(id: number, name: string) {
     const clean = text(name, 120);
     if (!clean) throw new Invalid('Enter a name for the file.');
     return found(await query('update files set name=$1 where id=$2 and deleted_at is null returning id', [clean, whole(id)]));
-  });
+  }, 'staff');
 }
 
 export async function saveUpi(upi: string): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   const clean = text(upi, 300);
   if (clean && !isUpi(clean)) return { ok: false, error: 'That does not look like a UPI ID. Example: name@okhdfcbank' };
   await query('update settings set upi_id=$1 where id=1', [clean]);
@@ -256,11 +261,11 @@ export async function useEcourtsDate(caseId: number) {
     const c = (await getCases()).find((x) => x.id === whole(caseId));
     if (!c?.ecourtsNext) throw new Invalid('That date is no longer there.');
     await takeEcourtsDate(c);
-  });
+  }, 'staff');
 }
 
 export async function setAutoCheck(on: boolean): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   await query('update settings set auto_check=$1 where id=1', [on === true]);
   return { ok: true };
 }
@@ -269,7 +274,7 @@ type Subscription = { endpoint?: string; keys?: { p256dh?: string; auth?: string
 
 /** Turns on the evening alert for this phone. */
 export async function saveAlerts(sub: Subscription): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   const { endpoint, keys } = sub ?? {};
   const allowed = typeof endpoint === 'string' && endpoint.length < 2000
     && (endpoint.startsWith('https://') || (!process.env.VERCEL && endpoint.startsWith('http://localhost')));
@@ -283,20 +288,20 @@ export async function saveAlerts(sub: Subscription): Promise<Done> {
 }
 
 export async function stopAlerts(endpoint: string): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   await query('delete from push_subscriptions where endpoint=$1', [String(endpoint)]);
   return { ok: true };
 }
 
 /** Sends tonight's alert now, so he can see what it looks like. */
 export async function testAlert(): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   const alert = tomorrowAlert(await getCases(), today()) ?? { title: 'Tomorrow: no court', body: 'No court date or promised payment is entered.' };
   return (await sendAlert(alert)) ? { ok: true } : { ok: false, error: 'The alert could not be sent. Turn alerts off and on again.' };
 }
 
 export async function saveName(name: string): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   const clean = text(name, 80);
   if (!clean) return { ok: false, error: 'Enter your name.' };
   await query('update settings set owner_name=$1 where id=1', [clean]);
@@ -304,20 +309,32 @@ export async function saveName(name: string): Promise<Done> {
 }
 
 export async function changePin(current: string, next: string): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   const error = await setPin(String(current), String(next));
   return error ? { ok: false, error: error.error } : { ok: true };
 }
 
+export async function saveStaffPin(next: string): Promise<Done> {
+  if (!(await isOwner())) redirect('/login');
+  const error = await setStaffPin(String(next));
+  return error ? { ok: false, error: error.error } : { ok: true };
+}
+
+export async function staffAccess(on: boolean): Promise<Done> {
+  if (!(await isOwner())) redirect('/login');
+  await setStaffOn(on === true);
+  return { ok: true };
+}
+
 export async function endOtherSessions(): Promise<Done> {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(await isOwner())) redirect('/login');
   await signOutOthers();
   return { ok: true };
 }
 
 /** A short-lived link to the calendar file for a promised date or a court date */
 export async function calendarLink(kind: 'promise' | 'hearing', id: number) {
-  if (!(await isSignedIn())) redirect('/login');
+  if (!(kind === 'hearing' ? await getRole() : await isOwner())) redirect('/login');
   return `/api/calendar/${await linkToken(kind === 'hearing' ? 'h' : 'p', whole(id))}/event.ics`;
 }
 

@@ -1,7 +1,7 @@
 import 'server-only';
 import { query } from './db';
 import { niceDate, rupees } from './format';
-import type { Case, CaseFile, Deleted, Hearing, Payment } from './types';
+import type { Case, CaseFile, Deleted, Hearing, Payment, Role } from './types';
 
 function group<T extends { caseId: number }>(rows: T[]) {
   const map = new Map<number, T[]>();
@@ -68,4 +68,11 @@ export async function getCases(): Promise<Case[]> {
       pending: Math.max(0, Math.round((c.total - received) * 100) / 100),
     } as Case;
   });
+}
+
+/** What this login may see. For staff the money is taken out here, so it never reaches the phone. */
+export async function casesFor(role: Role): Promise<Case[]> {
+  const cases = await getCases();
+  if (role === 'owner') return cases;
+  return cases.map((c) => ({ ...c, total: 0, received: 0, pending: 0, promised: null, payments: [] }));
 }

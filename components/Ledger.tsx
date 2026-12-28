@@ -4,16 +4,16 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLink, checkEcourts, refresh, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
-import type { Case, CaseFile, Hearing, Kind, Payment, Result } from '@/lib/types';
+import type { Case, CaseFile, Hearing, Kind, Payment, Result, Role } from '@/lib/types';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
 import { prepareFile } from '@/lib/compress';
 import { receiptLink } from '@/lib/share';
-import { CaseSheet, CloseSheet, CollectSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, UpiSheet } from './Forms';
+import { CaseSheet, CloseSheet, CollectSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, StaffPinSheet, UpiSheet } from './Forms';
 import { Diary } from './Diary';
 import { Overview } from './Overview';
 import { keepAlerts, Settings } from './Settings';
-import { Confirm, HideAmounts, Icon } from './ui';
+import { Confirm, HideAmounts, Icon, Staff } from './ui';
 
 type Open =
   | { sheet: 'case'; item?: Case; more?: boolean }
@@ -26,6 +26,7 @@ type Open =
   | { sheet: 'upi' }
   | { sheet: 'name' }
   | { sheet: 'pin' }
+  | { sheet: 'staff' }
   | null;
 
 type Ask = { title: string; text: string; action: string; onYes: () => void } | null;
@@ -42,14 +43,18 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function Ledger({ initial, profile, alertKey }: {
+export function Ledger({ initial, profile, alertKey, version }: {
   initial: Case[];
-  profile: { name: string; upi: string; autoCheck: boolean | null };
+  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null };
   alertKey: string;
+  /** Changes with every update of the app */
+  version: string;
 }) {
   const [cases, setCases] = useState(initial);
   const [owner, setOwner] = useState(profile.name);
   const [upi, setUpi] = useState(profile.upi);
+  const staff = profile.role === 'staff';
+  const [staffOn, setStaffOn] = useState(profile.staffOn);
   const [autoCheck, setAutoCheck] = useState(profile.autoCheck);
   const [ask, setAsk] = useState<Ask>(null);
   const [diaryDay, setDiaryDay] = useState<string | null>(null);
@@ -62,7 +67,7 @@ export function Ledger({ initial, profile, alertKey }: {
   const [search, setSearch] = useState(useSearchParams().toString());
   const params = new URLSearchParams(search);
   const asked = params.get('tab') ?? '';
-  const tab: Tab = Object.hasOwn(TABS, asked) ? (asked as Tab) : 'cases';
+  const tab: Tab = Object.hasOwn(TABS, asked) && !(staff && asked === 'overview') ? (asked as Tab) : 'cases';
   const current = cases.find((c) => c.id === Number(params.get('case')));
   const listScroll = useRef(0);
   const pushed = useRef(false);
@@ -93,12 +98,22 @@ export function Ledger({ initial, profile, alertKey }: {
     window.scrollTo(0, currentId ? 0 : listScroll.current);
   }, [currentId]);
 
+  const busy = useRef(false);
+  busy.current = !!(open || ask);
+
   useEffect(() => {
     setHidden(localStorage.getItem('hide-amounts') === '1');
     // An app left open for days must not show old figures.
     const onShow = () => {
-      if (document.visibilityState === 'visible')
-        refresh().then((r) => r?.ok && setCases(r.cases)).catch(() => {});
+      if (document.visibilityState !== 'visible') return;
+      refresh().then((r) => r?.ok && setCases(r.cases)).catch(() => {});
+      // After an update the app loads itself again, but never while something is being typed.
+      fetch('/api/version', { cache: 'no-store' })
+        .then(async (r) => {
+          const latest = r.ok ? await r.text() : '';
+          if (latest && latest !== version && !busy.current) window.location.reload();
+        })
+        .catch(() => {});
     };
     const onBack = () => setSearch(window.location.search);
     document.addEventListener('visibilitychange', onShow);
@@ -196,7 +211,7 @@ export function Ledger({ initial, profile, alertKey }: {
 
   // The plus button adds what the screen is about.
   function add() {
-    if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
+    if ((tab === 'diary' || staff) && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
     else setOpen({ sheet: 'case' });
   }
 
@@ -208,20 +223,21 @@ export function Ledger({ initial, profile, alertKey }: {
   const close = () => setOpen(null);
 
   return (
+    <Staff value={staff}>
     <HideAmounts value={hidden}>
       <header className="topbar">
         {current ? (
           <button className="text-button" onClick={closeCase}><Icon name="back" />{TABS[tab]}</button>
         ) : (
           <div>
-            <p suppressHydrationWarning>{greeting()}{owner && `, ${owner.split(' ')[0]}`}</p>
+            <p suppressHydrationWarning>{greeting()}{staff ? ', Staff' : owner && `, ${owner.split(' ')[0]}`}</p>
             <h1>{TABS[tab]}</h1>
           </div>
         )}
         <span className="topbar-end">
-          <button className="icon-button" onClick={toggleHidden} aria-pressed={hidden} aria-label="Hide amounts">
+          {!staff && <button className="icon-button" onClick={toggleHidden} aria-pressed={hidden} aria-label="Hide amounts">
             <Icon name={hidden ? 'eyeOff' : 'eye'} />
-          </button>
+          </button>}
           {current && <button className="text-button" onClick={() => setOpen({ sheet: 'case', item: current })}>Edit</button>}
         </span>
       </header>
@@ -257,7 +273,7 @@ export function Ledger({ initial, profile, alertKey }: {
           <Diary cases={cases} picked={diaryDay} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (
-          <Settings owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -266,17 +282,17 @@ export function Ledger({ initial, profile, alertKey }: {
       </main>
 
       {!current && (
-        <nav className="tabbar" aria-label="Main">
+        <nav className={staff ? 'tabbar staff' : 'tabbar'} aria-label="Main">
           <button aria-current={tab === 'cases' ? 'page' : undefined} onClick={() => showTab('cases')}>
             <Icon name="cases" />Cases
           </button>
           <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => showTab('diary')}>
             <Icon name="diary" />Diary
           </button>
-          <button className="add" onClick={add} aria-label={tab === 'diary' && cases.length ? 'New court date' : 'New case'}><Icon name="plus" size={28} /></button>
-          <button aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => showTab('overview')}>
+          <button className="add" onClick={add} disabled={staff && !cases.length} aria-label={(tab === 'diary' || staff) && cases.length ? 'New court date' : 'New case'}><Icon name="plus" size={28} /></button>
+          {!staff && <button aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => showTab('overview')}>
             <Icon name="overview" />Overview
-          </button>
+          </button>}
           <button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => showTab('settings')}>
             <Icon name="settings" />Settings
           </button>
@@ -341,7 +357,11 @@ export function Ledger({ initial, profile, alertKey }: {
       {open?.sheet === 'pin' && (
         <PinSheet onClose={close} onSaved={() => { close(); say('PIN changed'); keepAlerts(); }} />
       )}
+      {open?.sheet === 'staff' && (
+        <StaffPinSheet onClose={close} onSaved={() => { setStaffOn(true); close(); say('Staff PIN saved'); }} />
+      )}
       {ask && <Confirm {...ask} onNo={() => setAsk(null)} />}
     </HideAmounts>
+    </Staff>
   );
 }

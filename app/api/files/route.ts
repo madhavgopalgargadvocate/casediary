@@ -1,5 +1,5 @@
-import { isSignedIn } from '@/lib/auth';
-import { getCases } from '@/lib/data';
+import { getRole } from '@/lib/auth';
+import { casesFor } from '@/lib/data';
 import { query } from '@/lib/db';
 import { putFile, STORAGE_LIMIT } from '@/lib/files';
 import type { Result } from '@/lib/types';
@@ -10,7 +10,8 @@ const no = (error: string, status = 400) => Response.json({ ok: false, error } s
 
 /** Takes one file as the request body. The app has already made photos smaller. */
 export async function POST(request: Request) {
-  if (!(await isSignedIn())) return no('Please open the app again and enter the PIN.', 401);
+  const role = await getRole();
+  if (!role) return no('Please open the app again and enter the PIN.', 401);
   const params = new URL(request.url).searchParams;
   const caseId = Number(params.get('case'));
   const key = params.get('key') ?? '';
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
         [key, caseId, name, type, body.length, pathname],
       );
     }
-    return Response.json({ ok: true, cases: await getCases() } satisfies Result);
+    return Response.json({ ok: true, cases: await casesFor(role) } satisfies Result);
   } catch (error) {
     console.error(error);
     return no('Not saved. Please try again in a moment.', 500);

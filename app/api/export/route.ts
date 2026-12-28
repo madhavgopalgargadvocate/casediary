@@ -1,4 +1,4 @@
-import { isSignedIn } from '@/lib/auth';
+import { isOwner } from '@/lib/auth';
 import { getCases } from '@/lib/data';
 import { showMobile, today } from '@/lib/format';
 import type { Case } from '@/lib/types';
@@ -34,7 +34,7 @@ function payments(cases: Case[]) {
 }
 
 export async function GET(request: Request) {
-  if (!(await isSignedIn())) return Response.redirect(new URL('/login', request.url));
+  if (!(await isOwner())) return Response.redirect(new URL('/login', request.url));
   const dates = new URL(request.url).searchParams.get('what') === 'dates';
   const rows = (dates ? courtDates : payments)(await getCases());
   return new Response('\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n'), {

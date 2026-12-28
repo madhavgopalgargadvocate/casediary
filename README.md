@@ -12,6 +12,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
 - **Automatic court dates (optional, paid):** asks ecourtsindia.com for the next date, on tap or at 8 pm after a court date has passed.
+- **Staff login:** a second PIN for staff, who see and update cases, court dates and papers. Amounts are removed on the server, and staff cannot delete. Ankur changes the PIN or turns it off in Settings.
 - **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
 - **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.
 - **Settings:** name, PIN, sign out other devices, Excel downloads and recently deleted entries.
@@ -53,6 +54,8 @@ The repository is private and Vercel's free plan accepts only the account owner'
 
 ## Good to know
 
+- `STAFF_PIN` is the first staff PIN (optional), kept the same way as `APP_PIN`.
+- An open app checks for a new version whenever it comes back to the front, so the Home Screen icon never has to be added again.
 - `APP_PIN` is the first PIN. Once it is changed in Settings, the new one is kept (hashed) in the database.
 - Forgotten PIN: run `update settings set pin_hash = null` in the Neon SQL editor. `APP_PIN` then works again.
 - Five wrong PINs lock the PIN screen for 15 minutes.
