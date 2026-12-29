@@ -50,7 +50,7 @@ CNR numbers are sent to that company. By its price list in December 2026 a check
 
 ## Updating the live app
 
-The repository is private and Vercel's free plan accepts only the account owner's commits. So put each change in a pull request, and merge it from Ankur's GitHub account with **Create a merge commit** (not squash or rebase, which keep the other author). The app updates by itself about half a minute later.
+The code lives in madhavgopalgargadvocate/casediary. While that repository is private, Vercel's free plan accepts only the account owner's commits. So put each change in a pull request, and merge it from the madhavgopalgargadvocate account with **Create a merge commit** (not squash or rebase, which keep the other author). The app updates by itself about half a minute later.
 
 ## Good to know
 
