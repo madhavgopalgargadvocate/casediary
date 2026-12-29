@@ -44,7 +44,7 @@ export async function sendAlert(alert: Alert) {
           {
             TTL: 6 * 3600,
             urgency: 'high',
-            vapidDetails: { subject: 'https://ankurcaseledger.vercel.app', publicKey, privateKey },
+            vapidDetails: { subject: 'https://mscasediary.vercel.app', publicKey, privateKey },
           },
         );
         const res = await fetch(r.endpoint, {

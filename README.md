@@ -1,6 +1,6 @@
 # Case Diary
 
-Live at https://ankurcaseledger.vercel.app
+Live at https://mscasediary.vercel.app
 
 A phone-first app to track cases, part payments and what is still pending.
 
