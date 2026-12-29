@@ -380,9 +380,8 @@ details > .field { margin-top: 14px; }
   .printout h1 { margin-bottom: 6mm; font-size: 22pt; line-height: 1.2; text-align: center; }
   .printout table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .printout th, .printout td { border: 1px solid #555; padding: 2.4mm 2.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  .printout thead td { background: #eee; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printout th { font-size: 10pt; font-weight: 700; background: #eee; overflow-wrap: normal; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .printout thead td { width: 9%; }
+  .printout th:nth-child(1) { width: 15%; }
   .printout th:nth-child(2) { width: 13%; }
   .printout th:nth-child(4) { width: 18%; }
   .printout th:nth-child(5) { width: 15%; }

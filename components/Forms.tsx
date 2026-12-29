@@ -248,7 +248,7 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
   }
 
   return (
-    <form className="next-form" onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Next date: ${of.name}`}>
+    <form className="next-form" data-typed={next || purpose ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Next date: ${of.name}`}>
       <Field label="Next date">
         <input type="date" value={next} min={addDays(item.date, 1)} onChange={(e) => setNext(e.target.value)} />
       </Field>
@@ -257,6 +257,44 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
       </Field>
       <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       {(error || next) && <p role="alert">{error ? <span className="warn">{error}</span> : <DayHint day={next} cases={cases} />}</p>}
+    </form>
+  );
+}
+
+/** Court, date and purpose of a coming date, changed right in the diary list. */
+export function DateForm({ of, item, send, onSaved }: Pick<Common, 'send'> & { of: Case; item: Hearing; onSaved: (moved: string | null) => void }) {
+  const [key] = useState(newKey);
+  const [court, setCourt] = useState(item.court);
+  const [date, setDate] = useState(item.date);
+  const [purpose, setPurpose] = useState(item.purpose);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const changed = court !== item.court || date !== item.date || purpose !== item.purpose;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (!date) return setError('Choose the date of hearing.');
+    setBusy(true);
+    const problem = await send(() => saveHearing({ id: item.id, key, caseId: of.id, date, court, purpose, outcome: '' }),
+      () => onSaved(date === item.date ? null : date));
+    setBusy(false);
+    if (problem) setError(problem);
+  }
+
+  return (
+    <form className="next-form" data-typed={changed ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Court date: ${of.name}`}>
+      <Field label="Court">
+        <input value={court} onChange={(e) => setCourt(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
+      </Field>
+      <Field label="Date of hearing">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      <Field label="Purpose">
+        <input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} list="purposes" autoComplete="off" enterKeyHint="done" />
+      </Field>
+      <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      {error && <p role="alert"><span className="warn">{error}</span></p>}
     </form>
   );
 }

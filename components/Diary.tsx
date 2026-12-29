@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
-import { NextForm, PURPOSES } from './Forms';
+import { DateForm, NextForm, PURPOSES } from './Forms';
 import { Icon } from './ui';
 
 type Entry = { c: Case; h: Hearing };
@@ -12,6 +12,13 @@ type Entry = { c: Case; h: Hearing };
 /** The case's next court date after this one */
 const after = ({ c, h }: Entry) =>
   c.hearings.filter((x) => x.date > h.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+
+/** The case's last court date before this one */
+const before = ({ c, h }: Entry) =>
+  c.hearings.filter((x) => x.date < h.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+
+/** "2026-12-29" -> "29/12" */
+const dayMonth = (h?: Hearing) => h && `${h.date.slice(8)}/${h.date.slice(5, 7)}`;
 
 /** "Tuesday, 29 December 2026" */
 const fullDate = (day: string) =>
@@ -25,7 +32,7 @@ function print(day: string) {
   window.print();
 }
 
-export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onNext }: {
+export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onNext, onChanged }: {
   cases: Case[];
   picked: string | null;
   send: (change: () => Promise<Result>, done: (id?: number) => void) => Promise<string | null>;
@@ -34,6 +41,8 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
   onAdd: () => void;
   onClose: (c: Case, h: Hearing) => void;
   onNext: (day: string) => void;
+  /** A coming date was changed. The new day when it moved, else null. */
+  onChanged: (moved: string | null) => void;
 }) {
   const now = today();
   const day = picked ?? now;
@@ -71,6 +80,8 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
       </button>
       {!h.closed && h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={`After court: ${c.name}`}>After court</button>}
       {!h.closed && h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
+      {/* Only in the day's own list. "Coming up" stays short. */}
+      {!h.closed && h.date > now && !withDate && <DateForm key={`${h.date}|${h.court}|${h.purpose}`} of={c} item={h} send={send} onSaved={onChanged} />}
     </li>
     );
   };
@@ -154,23 +165,20 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
           <h1>{fullDate(day)}</h1>
           <table>
             <thead>
-              {/* The first column stays empty, to write in by hand */}
-              <tr><td /><th>Court name</th><th>Case name</th><th>Purpose</th><th>Next date of hearing</th><th>Contact no.</th></tr>
+              <tr><th>Next date of hearing</th><th>Court name</th><th>Case name</th><th>Purpose</th><th>Last date of hearing</th><th>Contact no.</th></tr>
             </thead>
             <tbody>
-              {printed.map((e) => {
-                const next = after(e);
-                return (
-                  <tr key={e.h.id}>
-                    <td />
+              {printed.map((e) => (
+                <tr key={e.h.id}>
+                    {/* Empty until the next date is entered, to write in by hand */}
+                    <td>{dayMonth(after(e))}</td>
                     <td>{e.h.court}</td>
                     <td><b>{e.c.name}</b>{e.c.caseNo && <small>{e.c.caseNo}</small>}</td>
                     <td>{e.h.purpose}</td>
-                    <td>{next && <>{`${next.date.slice(8)}/${next.date.slice(5, 7)}`}{next.purpose && <small>{next.purpose}</small>}</>}</td>
+                    <td>{dayMonth(before(e))}</td>
                     <td className="contact">{showMobile(e.c.mobile)}</td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </section>

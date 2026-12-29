@@ -37,7 +37,7 @@ type Tab = keyof typeof TABS;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Something is typed in the diary list and not saved yet */
-const typing = () => [...document.querySelectorAll<HTMLInputElement>('.next-form input')].some((i) => i.value);
+const typing = () => !!document.querySelector('.next-form[data-typed]');
 
 type Toast = { text: string; undo?: () => void; link?: { label: string; href: string }; n: number } | null;
 
@@ -276,6 +276,7 @@ export function Ledger({ initial, profile, alertKey, version }: {
           <Overview cases={cases} owner={owner} upi={upi} onOpen={openCase} />
         ) : tab === 'diary' ? (
           <Diary cases={cases} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
+            onChanged={(moved) => say(moved ? `Moved to ${longDate(moved)}` : 'Court date saved')}
             onNext={(next) => say(`Next date ${longDate(next)}`)}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (

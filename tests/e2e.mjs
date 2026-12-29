@@ -1013,20 +1013,63 @@ try {
   check('Print opens with the day as its name', (await page.evaluate(() => window.printed))?.startsWith('Case Diary '));
   await page.emulateMediaType('print');
   await page.setViewport({ width: 703, height: 800 }); // the width of A4 inside its margins
+  const dm = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
   const paper = await page.evaluate(() => ({
-    heads: [...document.querySelectorAll('.printout thead tr > *')].map((e) => e.innerText.trim()), first: [...document.querySelectorAll('.printout tbody td:first-child')].map((e) => e.innerText.trim()).join(''),
-    dates: [...document.querySelectorAll('.printout tbody td:nth-child(5)')].map((e) => e.innerText.split('\n')[0].trim()), contacts: [...document.querySelectorAll('.printout .contact')].map((e) => e.innerText),
+    heads: [...document.querySelectorAll('.printout thead tr > *')].map((e) => e.innerText.trim()), next: [...document.querySelectorAll('.printout tbody td:first-child')].map((e) => e.innerText.trim()),
+    dates: [...document.querySelectorAll('.printout tbody td:nth-child(5)')].map((e) => e.innerText.trim()), contacts: [...document.querySelectorAll('.printout .contact')].map((e) => e.innerText),
     cut: [...document.querySelectorAll('.printout td, .printout th')].some((e) => e.scrollWidth > e.clientWidth + 1), text: document.querySelector('.printout').innerText,
     rows: document.querySelectorAll('.printout tbody tr').length,
     alone: ['.topbar', '.tabbar', '.hero', '.columns'].every((q) => !document.querySelector(q)?.getClientRects().length),
     ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
-  check('paper has court, case, purpose and next date', paper.heads.join() === ',Court name,Case name,Purpose,Next date of hearing,Contact no.' && paper.first === '' && paper.rows >= 2 && paper.alone && paper.text.includes('Final hearing') && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
-  check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.some(Boolean) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
+  check('paper has court, case, purpose and next date', paper.heads.join() === 'Next date of hearing,Court name,Case name,Purpose,Last date of hearing,Contact no.' && paper.rows >= 2 && paper.alone && paper.next.includes(dm(until(20))) && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
+  check('paper dates are DD/MM and contact numbers fit', [...paper.dates, ...paper.next].every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
   const top = await page.$eval('.printout h1', (e) => [e.innerText, getComputedStyle(e).textAlign]);
   check('paper is headed by the full date alone, in the centre', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(top[0]) && top[1] === 'center' && !/Case Diary|Ankur Garg/.test(paper.text), `${top} ${paper.text}`);
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
   if (process.env.SHOTS) { await page.setViewport({ width: 794, height: 560 }); await shot('42-paper'); await page.pdf({ path: process.env.SHOTS + '/diary.pdf', format: 'A4', preferCSSPageSize: true }); }
   await page.emulateMediaType();
+
+  // The coming date itself: court, date and purpose changed in the list, and the last date on paper
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const pickDay = async (day) => {
+    const label = `${Number(day.slice(8))} ${new Date(day + 'T00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' })} ${day.slice(0, 4)},`;
+    for (let i = 0; i < 3; i++) {
+      const hit = await page.$$eval('.days button', (l, label) => { const b = l.find((x) => x.getAttribute('aria-label').includes(label)); b?.click(); return !!b; }, label);
+      if (hit) return;
+      await page.click('[aria-label="Next month"]');
+    }
+  };
+  await page.goto(URL + '/?tab=diary');
+  await pickDay(until(20));
+  const coming20 = '.next-form[aria-label="Court date: Sharma Property Dispute"]';
+  await page.waitForSelector(coming20);
+  const boxes = () => page.$$eval(coming20 + ' input', (l) => l.map((e) => e.value));
+  check('a coming date has its court, date and purpose in the list', (await boxes()).join('|') === `District Court, Room 4|${until(20)}|Final hearing`, (await boxes()).join('|'));
+  const fill = (n, value) => page.$$eval(coming20 + ' input', (l, n, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(l[n], value); l[n].dispatchEvent(new Event('input', { bubbles: true })); }, n, value);
+  await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('44-coming-phone');
+  await page.setViewport({ width: 1366, height: 800 }); // leaving phone mode loads the page again
+  await page.goto(URL + '/?tab=diary');
+  await pickDay(until(20));
+  await page.waitForSelector(coming20);
+  const fitsToo = [];
+  for (const width of [320, 390, 768, 1000, 1366, 1920]) { await page.setViewport({ width, height: 800 }); fitsToo.push(await fits()); }
+  check('coming date boxes fit every width', fitsToo.every(Boolean), fitsToo.join());
+  await page.setViewport({ width: 1366, height: 800 });
+  await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('45-coming-laptop');
+  await fill(0, 'MJM');
+  await fill(2, 'Order');
+  await page.click(coming20 + ' button');
+  check('court and purpose of a coming date are saved', await sees('MJM · Order'));
+  const last = await page.$$eval('.printout tbody tr', (l) => l.map((e) => [...e.children].map((d) => d.textContent)).find((x) => x[2].startsWith('Sharma')));
+  check('paper shows the last date of hearing, and leaves the next one empty', last[0] === '' && last[1] === 'MJM' && last[4] === dm(until(0)), last.join('|'));
+  await fill(1, until(22));
+  await page.click(coming20 + ' button');
+  check('a coming date can be moved', await sees('Moved to '));
+  await pickDay(until(22));
+  await page.waitForSelector(coming20);
+  check('it stands on its new day', (await boxes()).join('|') === `MJM|${until(22)}|Order`, (await boxes()).join('|'));
   }
 
   // Lock, then guess
