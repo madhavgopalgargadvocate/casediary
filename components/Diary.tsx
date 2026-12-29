@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { addDays, lastMonths, longDate, monthName, promiseWhen, today, weekday } from '@/lib/format';
+import { addDays, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
 import { NextForm, PURPOSES } from './Forms';
@@ -154,18 +154,20 @@ export function Diary({ cases, owner, picked, send, onPick, onOpen, onAdd, onClo
           </header>
           <table>
             <thead>
-              <tr><th>No.</th><th>Court name</th><th>Case name</th><th>Purpose</th><th>Next date of hearing</th></tr>
+              {/* The first column stays empty, to write in by hand */}
+              <tr><td /><th>Court name</th><th>Case name</th><th>Purpose</th><th>Next date of hearing</th><th>Contact no.</th></tr>
             </thead>
             <tbody>
-              {printed.map((e, i) => {
+              {printed.map((e) => {
                 const next = after(e);
                 return (
                   <tr key={e.h.id}>
-                    <td>{i + 1}</td>
+                    <td />
                     <td>{e.h.court}</td>
                     <td><b>{e.c.name}</b>{e.c.caseNo && <small>{e.c.caseNo}</small>}</td>
                     <td>{e.h.purpose}</td>
-                    <td>{next && <>{longDate(next.date)}{next.purpose && <small>{next.purpose}</small>}</>}</td>
+                    <td>{next && <>{`${next.date.slice(8)}/${next.date.slice(5, 7)}`}{next.purpose && <small>{next.purpose}</small>}</>}</td>
+                    <td className="contact">{showMobile(e.c.mobile)}</td>
                   </tr>
                 );
               })}

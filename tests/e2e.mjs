@@ -974,12 +974,16 @@ try {
   await tap('Print', 'main');
   check('Print opens with the day as its name', (await page.evaluate(() => window.printed))?.startsWith('Case Diary '));
   await page.emulateMediaType('print');
+  await page.setViewport({ width: 703, height: 800 }); // the width of A4 inside its margins
   const paper = await page.evaluate(() => ({
-    heads: [...document.querySelectorAll('.printout th')].map((e) => e.innerText), text: document.querySelector('.printout').innerText,
+    heads: [...document.querySelectorAll('.printout thead tr > *')].map((e) => e.innerText.trim()), first: [...document.querySelectorAll('.printout tbody td:first-child')].map((e) => e.innerText.trim()).join(''),
+    dates: [...document.querySelectorAll('.printout tbody td:nth-child(5)')].map((e) => e.innerText.split('\n')[0].trim()), contacts: [...document.querySelectorAll('.printout .contact')].map((e) => e.innerText),
+    cut: [...document.querySelectorAll('.printout td, .printout th')].some((e) => e.scrollWidth > e.clientWidth + 1), text: document.querySelector('.printout').innerText,
     rows: document.querySelectorAll('.printout tbody tr').length,
     alone: ['.topbar', '.tabbar', '.hero', '.columns'].every((q) => !document.querySelector(q)?.getClientRects().length),
     ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
-  check('paper has court, case, purpose and next date', paper.heads.join() === 'No.,Court name,Case name,Purpose,Next date of hearing' && paper.rows >= 2 && paper.alone && paper.text.includes('Final hearing') && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
+  check('paper has court, case, purpose and next date', paper.heads.join() === ',Court name,Case name,Purpose,Next date of hearing,Contact no.' && paper.first === '' && paper.rows >= 2 && paper.alone && paper.text.includes('Final hearing') && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
+  check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.some(Boolean) && paper.contacts.some((c) => /\d{5}/.test(c)) && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
   if (process.env.SHOTS) { await page.setViewport({ width: 794, height: 560 }); await shot('42-paper'); await page.pdf({ path: process.env.SHOTS + '/diary.pdf', format: 'A4', preferCSSPageSize: true }); }
   await page.emulateMediaType();
