@@ -885,6 +885,18 @@ try {
   await shot('10-dark');
   await page.setViewport({ width: 1200, height: 800 });
   await shot('11-desktop');
+  await tap('Khan Partnership Matter', 'main');
+  await sees('Photos and papers');
+  const side = await page.$eval('.tabbar', (e) => { const r = e.getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.width < 260 && r.height >= 800; });
+  await tap('Diary', 'nav');
+  await sees('in court');
+  const wide = [];
+  for (const width of [1000, 1366, 1920]) for (const tab of ['cases', 'diary', 'overview', 'settings']) {
+    await page.setViewport({ width, height: 800 });
+    await page.goto(`${URL}/?tab=${tab}`);
+    wide.push(await fits());
+  }
+  check('laptop: menu at the side, works inside a case, every screen fits', side && wide.every(Boolean), `${side} ${wide}`);
 
   // Lock, then guess
   await page.goto(URL + '/?tab=settings');

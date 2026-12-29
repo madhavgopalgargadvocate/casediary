@@ -89,6 +89,8 @@ export function Ledger({ initial, profile, alertKey, version }: {
     pushed.current = false;
   }
   function showTab(next: Tab) {
+    pushed.current = false;
+    listScroll.current = 0;
     go('replaceState', urlOf(next));
     window.scrollTo(0, 0);
   }
@@ -281,8 +283,8 @@ export function Ledger({ initial, profile, alertKey, version }: {
         </div>
       </main>
 
-      {!current && (
-        <nav className={staff ? 'tabbar staff' : 'tabbar'} aria-label="Main">
+        {/* Inside a case a phone hides this. A laptop keeps it at the side. */}
+        <nav className={`tabbar${staff ? ' staff' : ''}${current ? ' in-case' : ''}`} aria-label="Main">
           <button aria-current={tab === 'cases' ? 'page' : undefined} onClick={() => showTab('cases')}>
             <Icon name="cases" />Cases
           </button>
@@ -297,7 +299,6 @@ export function Ledger({ initial, profile, alertKey, version }: {
             <Icon name="settings" />Settings
           </button>
         </nav>
-      )}
 
       <div className={current ? 'toast low' : 'toast'} role="status">
         {toast && (

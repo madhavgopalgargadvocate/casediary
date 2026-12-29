@@ -124,7 +124,7 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
     );
 
   return (
-    <div className="settings">
+    <div className="settings columns">
       <section className="block">
         <h2>You</h2>
         <ul className="rows">

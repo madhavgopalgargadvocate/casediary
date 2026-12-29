@@ -63,6 +63,7 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
         </p>
       </section>
 
+      <div className="columns">
       {missed.length > 0 && (
         <section className="block">
           <h2>Next date not entered</h2>
@@ -114,6 +115,7 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
           <ul className="rows split">{coming.slice(0, 10).map((e) => row(e, true))}</ul>
         </section>
       )}
+      </div>
     </>
   );
 }

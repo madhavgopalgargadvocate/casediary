@@ -87,6 +87,7 @@ export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: 
         <p className="soft"><Money value={received} /> received of <Money value={total} /></p>
       </section>
 
+      <div className="columns">
       {blank.length > 0 && (
         <section className="block">
           <h2>Amount not entered</h2>
@@ -165,6 +166,7 @@ export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: 
           </ul>
         </section>
       )}
+      </div>
     </>
   );
 }

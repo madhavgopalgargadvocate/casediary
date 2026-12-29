@@ -59,6 +59,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
           <Icon name="chat" size={20} />WhatsApp
         </a>
       </div>}
+      <div className="columns">
       {c.pending > 0 && (
         <section className="block">
           <ul className="rows">
@@ -241,6 +242,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
         )}
       </section>
 
+      </div>
       <div className="actions">
         <button className="button quiet" onClick={on.onEdit}><Icon name="edit" size={20} />Edit case</button>
         {!staff && <button className="button quiet danger" onClick={on.onDelete}><Icon name="trash" size={20} />Delete case</button>}
