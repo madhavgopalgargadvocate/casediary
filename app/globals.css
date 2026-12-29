@@ -414,11 +414,12 @@ details > .field { margin-top: 14px; }
   .printout header b { font-size: 11pt; font-weight: 700; }
   /* Columns take the width their text needs, so most rows stay on one line. */
   .printout table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
-  .printout th, .printout td { border: 1px solid #555; padding: 2.2mm 2mm; vertical-align: top; overflow-wrap: break-word; }
+  .printout th, .printout td { border: 1px solid #555; padding: 2.2mm 2mm; vertical-align: middle; overflow-wrap: break-word; }
   .printout th { font-size: 10pt; font-weight: 700; text-align: center; white-space: nowrap; background: #eee; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .printout td { text-align: left; }
-  .printout .short { text-align: center; white-space: nowrap; }
-  .printout .contact { min-width: 27mm; text-align: center; white-space: nowrap; }
+  .printout td { text-align: center; }
+  .printout .purpose { text-align: left; }
+  .printout .short { white-space: nowrap; }
+  .printout .contact { min-width: 27mm; white-space: nowrap; }
   .printout td b { font-weight: 600; }
   .printout small { font-size: 9pt; color: #333; white-space: nowrap; }
   .printout thead { display: table-header-group; }

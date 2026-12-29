@@ -1181,6 +1181,8 @@ try {
   check('Hindu date stands to the right of the date', /(Krishna|Shukla) \w+\s+Vikram Samvat 20\d\d/.test(hindi.text) && /[\u0900-\u097f]/.test(hindi.text) && hindi.right && hindi.middle < 3, JSON.stringify(hindi));
   const tall = await page.$$eval('.printout thead th', (l) => l.map((e) => [e.getBoundingClientRect().height, getComputedStyle(e).textAlign]));
   check('print headings are centred on one line', tall.every(([h, a]) => h < 40 && a === 'center'), JSON.stringify(tall));
+  const sides = await page.$$eval('.printout tbody tr', (l) => l.map((r) => [...r.children].map((e) => getComputedStyle(e).textAlign).join()));
+  check('print columns are centred, only the purpose starts at the left', sides.every((s) => s === 'center,center,center,left,center,center'), JSON.stringify(sides));
   const top = await page.$eval('.printout h1', (e) => [e.innerText, getComputedStyle(e).textAlign]);
   check('paper is headed by the full date alone, in the centre', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(top[0]) && top[1] === 'center' && !/Case Diary|Ankur Garg/.test(paper.text), `${top} ${paper.text}`);
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);

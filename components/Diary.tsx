@@ -207,7 +207,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
                     <td className="short">{dayMonth(after(e))}</td>
                     <td>{e.h.court}</td>
                     <td><b>{e.c.name}</b>{e.c.caseNo && <> <small>{e.c.caseNo}</small></>}</td>
-                    <td>{e.h.purpose}</td>
+                    <td className="purpose">{e.h.purpose}</td>
                     <td className="short">{dayMonth(before(e))}</td>
                     <td className="contact">{showMobile(e.c.mobile)}</td>
                   </tr>
