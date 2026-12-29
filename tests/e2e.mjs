@@ -949,7 +949,7 @@ try {
     await tap('Save', 'dialog');
     await sees('Case saved');
     const title = () => page.$eval('.hero h1', (e) => e.innerText);
-    check('two parties make one name', (await title()) === 'Ram Lal Vs Shyam Lal', await title());
+    check('two parties make one name', (await title()) === 'Ram Lal V/S Shyam Lal', await title());
     await tap('Edit', 'header');
     await page.waitForSelector('dialog');
     const both = await page.$$eval('.parties input', (l) => l.map((e) => e.value));

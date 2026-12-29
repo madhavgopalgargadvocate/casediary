@@ -65,7 +65,7 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
   );
 }
 
-/** "Rahul Versus Ankur" -> ["Rahul", "Ankur"]. A name without a "Vs" is one party. */
+/** "Rahul Versus Ankur" -> ["Rahul", "Ankur"]. A name without a "V/S" is one party. */
 function parties(name: string): [string, string] {
   const m = name.match(/^(.*?\S)\s+(?:v(?:ersu)?s\.?|v\/s\.?|v\.)\s+(\S.*)$/i);
   return m ? [m[1], m[2]] : [name, ''];
@@ -92,7 +92,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
     const [a, b] = [first.trim(), second.trim()];
     if (!a) return 'Enter the first party.';
     // Left as it was written before, unless a party changed
-    const name = item && a === was[0] && b === was[1] ? item.name : b ? `${a} Vs ${b}` : a;
+    const name = item && a === was[0] && b === was[1] ? item.name : b ? `${a} V/S ${b}` : a;
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
@@ -103,7 +103,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
     <Sheet title={item ? 'Edit case' : 'New case'} onClose={p.onClose} onSave={save}>
       <div className="parties">
         <Field label="First party">
-          <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={98} autoFocus={!item}
+          <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={97} autoFocus={!item}
             autoComplete="off" autoCapitalize="words" enterKeyHint="next" onKeyDown={(e) => {
               // Enter goes on to the other party instead of saving half a name
               if (e.key !== 'Enter' || e.nativeEvent.isComposing || second) return;
@@ -111,9 +111,9 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
               e.currentTarget.closest('.parties')?.querySelectorAll('input')[1].focus();
             }} />
         </Field>
-        <b>Vs</b>
+        <b>V/S</b>
         <Field label="Second party">
-          <input value={second} onChange={(e) => setSecond(e.target.value)} maxLength={98}
+          <input value={second} onChange={(e) => setSecond(e.target.value)} maxLength={97}
             autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
       </div>
