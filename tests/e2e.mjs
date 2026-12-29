@@ -1043,6 +1043,15 @@ try {
   await page.waitForSelector('#pin');
   await page.$eval('#pin', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '735102'); e.dispatchEvent(new Event('input', { bubbles: true })); });
   await new Promise((r) => setTimeout(r, 1500));
+  // Five digits already there when the page becomes ready, then the last one typed
+  const quick = await (await browser.createBrowserContext()).newPage();
+  await quick.goto(URL);
+  await quick.waitForSelector('#pin');
+  await pause(500);
+  await quick.$eval('#pin', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '73510'); e.setSelectionRange(5, 5); });
+  await quick.type('#pin', '2');
+  check('typing that began before the page was ready still logs in', await quick.waitForSelector('.tabbar', { timeout: 8000 }).then(() => true, () => false));
+  await quick.close();
   check('a PIN filled in by the browser does not log in by itself', page.url().endsWith('/login') && !!(await page.$('#pin')));
   await shot('38-filled');
   await page.click('.login button');

@@ -27,7 +27,9 @@ export function LoginForm() {
           length.current = e.target.value.length;
           // Only when the sixth digit is typed. A PIN the browser fills in arrives all at once,
           // and sending that would log in again right after Log out.
-          if (before === 5 && length.current === 6) e.target.form?.requestSubmit();
+          // The first digits may be typed before the page is ready, so a typed key counts by itself too.
+          const key = (e.nativeEvent as InputEvent).inputType === 'insertText';
+          if ((before === 5 || key) && length.current === 6) e.target.form?.requestSubmit();
         }}
       />
       <button className="button">Open</button>
