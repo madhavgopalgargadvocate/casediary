@@ -14,12 +14,11 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
     return words.every((w) => text.includes(w));
   });
 
-  if (!cases.length && staff) return <div className="empty"><h2>No cases yet</h2><p>Cases appear here once they are added.</p></div>;
   if (!cases.length)
     return (
       <div className="empty">
         <h2>Add your first case</h2>
-        <p>Enter the name and total amount. Payments can be added as they arrive.</p>
+        <p>{staff ? 'Enter the case name and date.' : 'Enter the name. The amount and payments can be added later.'}</p>
         <button className="button" onClick={onAdd}>New case</button>
       </div>
     );
@@ -33,7 +32,8 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
       </div>
       <ul className="ledger">
         {shown.map((c) => (
-          <li key={c.id}>
+          // Red while even one rupee is pending, green once all of it has come
+          <li key={c.id} className={!c.total ? undefined : c.pending > 0 ? 'owed' : 'paid'}>
             <button onClick={() => onOpen(c.id)}>
               <span className="serial"><span className="sr">Serial no. </span>{c.id}</span>
               <span className="entry">
@@ -45,9 +45,9 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
                   </small>
                 )}
                 {staff ? <small>{[c.caseNo, c.clientName].filter(Boolean).join(' · ')}</small> : <span className="figures">
-                  <span><small>Total</small><Money value={c.total} /></span>
-                  <span className={c.received ? 'got' : undefined}><small>Received</small><Money value={c.received} /></span>
-                  {c.pending > 0 ? (
+                  {c.total ? <span><small>Total</small><Money value={c.total} /></span> : <span className="enter">Enter the amount</span>}
+                  {(!!c.total || c.received > 0) && <span className={c.received ? 'got' : undefined}><small>Received</small><Money value={c.received} /></span>}
+                  {!c.total ? null : c.pending > 0 ? (
                     <span className="due"><small>Pending</small><Money value={c.pending} /></span>
                   ) : (
                     <span className="got"><small>Pending</small><span className="cleared"><Icon name="check" size={16} />Cleared</span></span>

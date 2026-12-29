@@ -3,7 +3,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (e) => {
-  const { title, body } = e.data ? e.data.json() : { title: 'Case Ledger', body: '' };
+  const { title, body } = e.data ? e.data.json() : { title: 'Case Diary', body: '' };
   e.waitUntil(self.registration.showNotification(title, { body, icon: '/icon-192.png', tag: 'evening' }));
 });
 

@@ -63,7 +63,7 @@ export async function refresh() {
   return run(undefined, 'staff');
 }
 
-type CaseInput = { id?: number; key: string; name: string; date: string; total: number;
+type CaseInput = { id?: number; key: string; name: string; date: string; /** Null when it is not known yet */ total: number | null;
   description: string; clientName: string; mobile: string; caseNo: string; cnr: string };
 
 export async function saveCase(input: CaseInput) {
@@ -75,15 +75,20 @@ export async function saveCase(input: CaseInput) {
     const cnr = cleanCnr(text(input.cnr, 40));
     if (cnr === null) throw new Invalid('Check the CNR number. It has 16 letters and digits.');
     const staff = (await getRole()) !== 'owner';
-    if (staff && input.id === undefined) throw new Invalid('Only the owner can add a case.');
     const values = [
-      name, date(input.date), staff ? null : amount(input.total, 'total amount'), text(input.description, 2000),
+      name, date(input.date), staff ? null : input.total === null ? 0 : amount(input.total, 'total amount'), text(input.description, 10000),
       text(input.clientName, 200), mobile, text(input.caseNo, 100), cnr,
     ];
     if (input.id !== undefined)
       return found(
         await query(
-          `update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount), description=$4,
+          `update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount),
+             description=case
+               when not $10::boolean then $4::text
+               -- Staff cannot see what is there, so their text is added below it. A repeated save adds nothing.
+               when $4::text = '' or right(description, length($4::text)) = $4::text then description
+               when description = '' then $4::text
+               else description || E'\\n' || $4::text end,
              client_name=$5, client_mobile=$6, case_no=$7, cnr=$8,
              ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
              ecourts_next=case when cnr=$8 then ecourts_next end,
@@ -91,7 +96,7 @@ export async function saveCase(input: CaseInput) {
              ecourts_status=case when cnr=$8 then ecourts_status else '' end,
              ecourts_note=case when cnr=$8 then ecourts_note else '' end, updated_at=now()
            where id=$9 and deleted_at is null returning id`,
-          [...values, whole(input.id)],
+          [...values, whole(input.id), staff],
         ),
       );
     // The key makes a retry on a weak signal return the same case, not a second one.
@@ -101,7 +106,7 @@ export async function saveCase(input: CaseInput) {
     return found(
       await query(
         `insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key)
-         values ($1,$2::date,$3,$4,$5,$6,$7,$8,$9)
+         values ($1,$2::date,coalesce($3::numeric, 0),$4,$5,$6,$7,$8,$9)
          on conflict (client_key) do update set client_key=excluded.client_key returning id`,
         [...values, k],
       ),

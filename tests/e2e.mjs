@@ -200,8 +200,8 @@ try {
   await tap('Save', 'dialog');
   check('empty name refused', await sees('Enter the case name.'));
   await type('Case name', 'Test & Sons <b>');
-  await type('Total amount', '1250000');
-  check('commas while typing', (await (await field('Total amount')).evaluate((e) => e.value)) === '12,50,000');
+  await type('Total amount (optional)', '1250000');
+  check('commas while typing', (await (await field('Total amount (optional)')).evaluate((e) => e.value)) === '12,50,000');
   check('amount in words', await sees('= 12.5 lakh'));
   await type('Description (optional)', '=1+1 note');
   await shot('3-new-case');
@@ -584,7 +584,7 @@ try {
     await page.goto(URL);
     await page.click('.add');
     await type('Case name', name);
-    await type('Total amount', '1000');
+    await type('Total amount (optional)', '1000');
     await tap('Save', 'dialog');
     await sees('Add client mobile and CNR');
     await tap('Add client mobile and CNR');
@@ -710,7 +710,8 @@ try {
   await staffTap('Edit', 'header');
   await staff.waitForSelector('dialog');
   check('staff edit form has no amount', !(await staff.$eval('dialog', (e) => e.innerText)).includes('amount'));
-  await staff.type('dialog textarea', ' STAFF NOTE');
+  check('staff edit form does not show the description', (await staff.$eval('dialog textarea', (e) => e.value)) === '' && !staffHtml.includes('waiting for papers') && !staffCase.includes('waiting for papers'));
+  await staff.type('dialog textarea', 'STAFF NOTE');
   await staffTap('Save', 'dialog');
   await staffSees('Case saved');
   await staffTap('Add date', 'main');
@@ -726,7 +727,7 @@ try {
   const before = await total();
   await page.goto(URL);
   await tap('Khan Partnership Matter', 'main');
-  check('total stays as it was after a staff edit', await sees('STAFF NOTE') && (await body()).includes('received of ₹4,80,000'), await body());
+  check('total stays as it was after a staff edit', await sees('STAFF NOTE') && (await body()).includes('Dissolution, waiting for papers') && (await body()).includes('received of ₹4,80,000'), await body());
 
   // The same requests the owner makes, sent with the staff login
   const staffCookie = (await staffContext.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
@@ -769,6 +770,73 @@ try {
   await tapIn('Staff login', 'Turn on');
   check('staff login turned on again', await sees('Staff can open the app'));
 
+  // A case without an amount, added by staff
+  await staff.waitForFunction(() => document.querySelector('#pin').value === '');
+  await staff.type('#pin', '246813');
+  await staff.waitForSelector('.tabbar');
+  await staff.click('.add');
+  await staff.waitForSelector('dialog input');
+  check('staff new case form has no amount', !(await staff.$eval('dialog', (e) => e.innerText)).toLowerCase().includes('amount'));
+  await staff.type('dialog input', 'Staff Added Case');
+  await staff.type('dialog textarea', 'Private words');
+  await staffShot('35-staff-new');
+  await staffTap('Save', 'dialog');
+  await staffSees('Case saved');
+  check('staff can add a case, and its description is hidden from them', (await staff.$eval('h1', (e) => e.textContent)) === 'Staff Added Case' && !(await staff.$eval('body', (e) => e.innerText)).includes('Private words') && !heard.some((t) => t.includes('Private words')));
+  await staff.goto(URL);
+  check('staff see no card colours', (await staff.$$('.owed, .paid')).length === 0 && !(await staff.$eval('main', (e) => e.innerText)).includes('Enter the amount'));
+
+  const beforeBlank = await page.goto(URL + '/?tab=overview').then(total);
+  check('overview lists cases without an amount', (await block('Amount not entered')).includes('Staff Added Case'));
+  await page.goto(URL);
+  const card = (name) => page.$$eval('.ledger li', (l, name) => { const e = l.find((x) => x.innerText.includes(name)); return e && { css: e.className, text: e.innerText }; }, name);
+  const blankCard = await card('Staff Added Case');
+  check('card asks the admin for the amount', blankCard.css === '' && blankCard.text.includes('Enter the amount') && !blankCard.text.includes('Pending'), JSON.stringify(blankCard));
+  await shot('36-cards');
+  await tap('Staff Added Case', 'main');
+  check('admin sees the description staff wrote', await sees('Private words'));
+  await shot('37-no-amount');
+  const pay = async (n) => {
+    await tap('Add payment', 'main');
+    await setIn('Amount received', String(n));
+    await tap('Save', 'dialog');
+    await sees('Payment saved');
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+  };
+  await pay(100);
+  const early = decodeURIComponent(await page.$eval('.toast a', (a) => a.href));
+  check('receipt without a total says nothing about pending', early.includes('₹100') && !/pending/i.test(early), early);
+  check('payment is kept before the amount is known', (await body()).includes('received so far'));
+  await tap('Enter the amount', 'main');
+  await type('Total amount (optional)', '0');
+  await tap('Save', 'dialog');
+  check('zero is refused', await sees('Check the total amount'));
+  await setIn('Total amount (optional)', '1000');
+  await tap('Save', 'dialog');
+  await page.waitForFunction(() => !document.querySelector('dialog'));
+  await pay(899);
+  await page.goto(URL);
+  const oneLeft = await card('Staff Added Case');
+  check('card is red with one rupee pending', oneLeft.css === 'owed' && /₹1$/.test(oneLeft.text.trim()), JSON.stringify(oneLeft));
+  await tap('Staff Added Case', 'main');
+  await pay(1);
+  await page.goto(URL);
+  check('card is green when all is received', (await card('Staff Added Case')).css === 'paid');
+  await shot('38-cards');
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await shot('39-cards-dark');
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  const thin = await page.$$eval('.ledger li', (l) => {
+    const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const lum = (c) => { const [r, g, b] = rgb(c); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    return l.flatMap((li) => { const bg = lum(getComputedStyle(li.className ? li : li.parentElement).backgroundColor); return [...li.querySelectorAll('small,.money,strong,.enter,.warn')].map((e) => { const t = lum(getComputedStyle(e).color); return [(Math.max(bg, t) + 0.05) / (Math.min(bg, t) + 0.05), e.className + e.textContent]; }); }).filter(([r]) => r < 4.5);
+  });
+  check('text on the coloured cards is easy to read', !thin.length, JSON.stringify(thin.slice(0, 4)));
+  await page.goto(URL + '/?tab=overview');
+  check('overview total unchanged once it is paid', (await total()) === beforeBlank && !(await block('Amount not entered')));
+  await page.goto(URL + '/?tab=settings');
+  await sees('Staff can open the app');
+
   // An update while the app is open
   const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.evaluate(() => { window.old = true; });
@@ -794,7 +862,7 @@ try {
   // Small iPhone, crore amounts, dark mode
   await page.click('.add');
   await type('Case name', 'Very Long Name Infrastructure Development Corporation Limited');
-  await type('Total amount', '999999999999');
+  await type('Total amount (optional)', '999999999999');
   await tap('Save', 'dialog');
   await sees('Case saved');
   await page.setViewport({ width: 320, height: 568, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

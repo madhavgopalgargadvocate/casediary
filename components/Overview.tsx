@@ -47,9 +47,11 @@ export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: 
 
   const sum = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) * 100) / 100;
   const total = sum(cases.map((c) => c.total));
-  const received = sum(cases.map((c) => c.received));
+  // Money on a case without an amount would make this look like more than the total.
+  const received = sum(cases.filter((c) => c.total).map((c) => c.received));
   const pending = sum(cases.map((c) => c.pending));
   const open = cases.filter((c) => c.pending > 0);
+  const blank = cases.filter((c) => !c.total);
 
   const payments = cases
     .flatMap((c) => c.payments.map((p) => ({ ...p, name: c.name })))
@@ -84,6 +86,22 @@ export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: 
         <Meter received={received} total={total} />
         <p className="soft"><Money value={received} /> received of <Money value={total} /></p>
       </section>
+
+      {blank.length > 0 && (
+        <section className="block">
+          <h2>Amount not entered</h2>
+          <ul className="rows">
+            {blank.map((c) => (
+              <li key={c.id}>
+                <button onClick={() => onOpen(c.id)}>
+                  <span><b>{c.name}</b><small>{niceDate(c.date)}</small></span>
+                  <span className="enter">Enter the amount</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {late.length > 0 && (
         <section className="block">

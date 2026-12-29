@@ -1,4 +1,4 @@
-# Case Ledger
+# Case Diary
 
 Live at https://ankurcaseledger.vercel.app
 
@@ -12,7 +12,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
 - **Automatic court dates (optional, paid):** asks ecourtsindia.com for the next date, on tap or at 8 pm after a court date has passed.
-- **Staff login:** a second PIN for staff, who see and update cases, court dates and papers. Amounts are removed on the server, and staff cannot delete. Ankur changes the PIN or turns it off in Settings.
+- **Staff login:** a second PIN for staff, who see and update cases, court dates and papers. Amounts and descriptions are removed on the server, and staff cannot delete. They can add a case without an amount, which Ankur enters later. Ankur changes the PIN or turns it off in Settings.
 - **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
 - **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.
 - **Settings:** name, PIN, sign out other devices, Excel downloads and recently deleted entries.

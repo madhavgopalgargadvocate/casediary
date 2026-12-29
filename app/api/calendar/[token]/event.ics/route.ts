@@ -27,7 +27,7 @@ function event(e: { uid: string; day: string; title: string; place?: string; not
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Case Ledger//EN',
+    'PRODID:-//Case Diary//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',

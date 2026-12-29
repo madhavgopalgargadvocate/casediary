@@ -33,7 +33,7 @@ export async function getDeleted(): Promise<Deleted[]> {
     kind: r.kind,
     id: r.id,
     title: r.title,
-    detail: `${names[r.kind as Deleted['kind']]} · ${niceDate(r.date)}${r.amount === null ? '' : ` · ${rupees(r.amount)}`}`,
+    detail: `${names[r.kind as Deleted['kind']]} · ${niceDate(r.date)}${!r.amount ? '' : ` · ${rupees(r.amount)}`}`,
   }));
 }
 
@@ -70,9 +70,9 @@ export async function getCases(): Promise<Case[]> {
   });
 }
 
-/** What this login may see. For staff the money is taken out here, so it never reaches the phone. */
+/** What this login may see. For staff the money and the description are taken out here, so they never reach the phone. */
 export async function casesFor(role: Role): Promise<Case[]> {
   const cases = await getCases();
   if (role === 'owner') return cases;
-  return cases.map((c) => ({ ...c, total: 0, received: 0, pending: 0, promised: null, payments: [] }));
+  return cases.map((c) => ({ ...c, description: '', total: 0, received: 0, pending: 0, promised: null, payments: [] }));
 }
