@@ -93,13 +93,14 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
           autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
       </Field>
       {!staff && <AmountField label="Total amount (optional)" value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
-      <Field label="Date">
+      <Field label="Date" hint={date > today() && date !== item?.date ? 'Also goes in the Diary as a court date.' : undefined}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label={staff && item ? 'Add to the description (optional)' : 'Description (optional)'}
-        hint={staff ? 'Once saved, only the admin can read this.' : undefined}>
-        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
-      </Field>
+      {!staff && (
+        <Field label="Description (optional)">
+          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
+        </Field>
+      )}
       {/* Closed for a new case, so adding one stays quick */}
       <details open={showMore}>
         <summary>Client and court details</summary>

@@ -719,8 +719,7 @@ try {
   await staffTap('Edit', 'header');
   await staff.waitForSelector('dialog');
   check('staff edit form has no amount', !(await staff.$eval('dialog', (e) => e.innerText)).includes('amount'));
-  check('staff edit form does not show the description', (await staff.$eval('dialog textarea', (e) => e.value)) === '' && !staffHtml.includes('waiting for papers') && !staffCase.includes('waiting for papers'));
-  await staff.type('dialog textarea', 'STAFF NOTE');
+  check('staff edit form has no description', !(await staff.$('dialog textarea')) && !staffHtml.includes('waiting for papers') && !staffCase.includes('waiting for papers'));
   await staffTap('Save', 'dialog');
   await staffSees('Case saved');
   await staffTap('Add date', 'main');
@@ -736,7 +735,7 @@ try {
   const before = await total();
   await page.goto(URL);
   await tap('Khan Partnership Matter', 'main');
-  check('total stays as it was after a staff edit', await sees('STAFF NOTE') && (await body()).includes('Dissolution, waiting for papers') && (await body()).includes('received of ₹4,80,000'), await body());
+  check('total stays as it was after a staff edit', (await body()).includes('Dissolution, waiting for papers') && (await body()).includes('received of ₹4,80,000'), await body());
 
   // The same requests the owner makes, sent with the staff login
   const staffCookie = (await staffContext.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
@@ -787,11 +786,14 @@ try {
   await staff.waitForSelector('dialog input');
   check('staff new case form has no amount', !(await staff.$eval('dialog', (e) => e.innerText)).toLowerCase().includes('amount'));
   await staff.type('dialog input', 'Staff Added Case');
-  await staff.type('dialog textarea', 'Private words');
+  check('staff new case form has no description', !(await staff.$('dialog textarea')) && !(await staff.$eval('dialog', (e) => e.innerText)).includes('escription'));
+  const setCaseDate = (p, day) => p.$eval('dialog input[type=date]', (e, day) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day); e.dispatchEvent(new Event('input', { bubbles: true })); }, day);
+  await setCaseDate(staff, until(41));
+  check('form says a later date goes in the Diary', await staffSees('Also goes in the Diary'));
   await staffShot('35-staff-new');
   await staffTap('Save', 'dialog');
   await staffSees('Case saved');
-  check('staff can add a case, and its description is hidden from them', (await staff.$eval('h1', (e) => e.textContent)) === 'Staff Added Case' && !(await staff.$eval('body', (e) => e.innerText)).includes('Private words') && !heard.some((t) => t.includes('Private words')));
+  check('staff can add a case', (await staff.$eval('h1', (e) => e.textContent)) === 'Staff Added Case');
   await staff.goto(URL);
   check('staff see no card colours', (await staff.$$('.owed, .paid')).length === 0 && !(await staff.$eval('main', (e) => e.innerText)).includes('Enter the amount'));
 
@@ -803,7 +805,28 @@ try {
   check('card asks the admin for the amount', blankCard.css === '' && blankCard.text.includes('Enter the amount') && !blankCard.text.includes('Pending'), JSON.stringify(blankCard));
   await shot('36-cards');
   await tap('Staff Added Case', 'main');
-  check('admin sees the description staff wrote', await sees('Private words'));
+  const courtRows = () => page.$$eval('.block', (l) => l.find((e) => e.querySelector('h2')?.innerText === 'Court dates').querySelectorAll('li').length);
+  const inDiary = async () => { await page.goto(URL + '/?tab=diary'); const n = (await body()).split('Staff Added Case').length - 1; await page.goto(URL); await tap('Staff Added Case', 'main'); await sees('Court dates'); return n; };
+  const moveCase = async (day) => { await tap('Edit', 'header'); await page.waitForSelector('dialog'); await setCaseDate(page, day); await tap('Save', 'dialog'); await sees('Case saved'); await page.waitForFunction(() => !document.querySelector('dialog[open]')); };
+  const first = [await courtRows(), await inDiary()];
+  check('a later case date is in the Diary', first[0] === 1 && first[1] >= 1, first.join());
+  const cell = async (day) => { // the number shown on that day of the calendar
+    await page.goto(URL + '/?tab=diary');
+    const label = `${Number(day.slice(8))} ${new Date(day + 'T00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' })} ${day.slice(0, 4)}`;
+    for (let i = 0; i < 3; i++) {
+      const n = await page.$$eval('.days button', (l, label) => l.find((b) => b.getAttribute('aria-label').includes(label + ','))?.getAttribute('aria-label'), label);
+      if (n) { await page.goto(URL); await tap('Staff Added Case', 'main'); await sees('Court dates'); return Number(n.match(/(\d+) in court/)[1]); }
+      await page.click('[aria-label="Next month"]');
+    }
+  };
+  const [was41, was43] = [await cell(until(41)), await cell(until(43))];
+  await moveCase(until(43));
+  const moved = [await courtRows(), await cell(until(41)), await cell(until(43))];
+  check('changing the case date moves its Diary entry', moved[0] === 1 && moved[1] === was41 - 1 && moved[2] === was43 + 1, `${was41},${was43} -> ${moved}`);
+  await moveCase(until(43));
+  check('saving again adds no second entry', (await courtRows()) === 1);
+  await moveCase(until(-5));
+  check('a past case date leaves the Diary', (await courtRows()) === 0 && (await inDiary()) === 0);
   await shot('37-no-amount');
   const pay = async (n) => {
     await tap('Add payment', 'main');

@@ -75,28 +75,44 @@ export async function saveCase(input: CaseInput) {
     const cnr = cleanCnr(text(input.cnr, 40));
     if (cnr === null) throw new Invalid('Check the CNR number. It has 16 letters and digits.');
     const staff = (await getRole()) !== 'owner';
+    // Staff neither see nor change the amount and the description.
     const values = [
-      name, date(input.date), staff ? null : input.total === null ? 0 : amount(input.total, 'total amount'), text(input.description, 10000),
+      name, date(input.date), staff ? null : input.total === null ? 0 : amount(input.total, 'total amount'), staff ? null : text(input.description, 10000),
       text(input.clientName, 200), mobile, text(input.caseNo, 100), cnr,
     ];
+    const now = today();
+    // A case date that is still to come also goes in the Diary, marked 'case'. When the case date
+    // changes, that entry follows it, until it is closed or its own date is changed.
     if (input.id !== undefined)
       return found(
         await query(
-          `update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount),
-             description=case
-               when not $10::boolean then $4::text
-               -- Staff cannot see what is there, so their text is added below it. A repeated save adds nothing.
-               when $4::text = '' or right(description, length($4::text)) = $4::text then description
-               when description = '' then $4::text
-               else description || E'\\n' || $4::text end,
-             client_name=$5, client_mobile=$6, case_no=$7, cnr=$8,
-             ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
-             ecourts_next=case when cnr=$8 then ecourts_next end,
-             ecourts_purpose=case when cnr=$8 then ecourts_purpose else '' end,
-             ecourts_status=case when cnr=$8 then ecourts_status else '' end,
-             ecourts_note=case when cnr=$8 then ecourts_note else '' end, updated_at=now()
-           where id=$9 and deleted_at is null returning id`,
-          [...values, whole(input.id), staff],
+          `with old as (
+             select id, case_date from cases where id=$9 and deleted_at is null
+           ), saved as (
+             update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount),
+               description=coalesce($4::text, description),
+               client_name=$5, client_mobile=$6, case_no=$7, cnr=$8,
+               ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
+               ecourts_next=case when cnr=$8 then ecourts_next end,
+               ecourts_purpose=case when cnr=$8 then ecourts_purpose else '' end,
+               ecourts_status=case when cnr=$8 then ecourts_status else '' end,
+               ecourts_note=case when cnr=$8 then ecourts_note else '' end, updated_at=now()
+             where id=$9 and deleted_at is null returning id
+           ), wanted as (
+             select old.id, $2::date > $10::date and not exists (
+               select 1 from hearings h where h.case_id=old.id and h.hearing_date=$2::date and h.deleted_at is null
+             ) as entry from old where old.case_date <> $2::date
+           ), followed as (
+             update hearings h set updated_at=now(),
+               hearing_date=case when w.entry then $2::date else h.hearing_date end,
+               deleted_at=case when w.entry then null else now() end
+             from wanted w where h.case_id=w.id and h.source='case' and not h.closed and h.deleted_at is null returning h.id
+           ), added as (
+             insert into hearings (client_key, case_id, hearing_date, source)
+             select gen_random_uuid(), id, $2::date, 'case' from wanted where entry and not exists (select 1 from followed)
+           )
+           select id from saved`,
+          [...values, whole(input.id), now],
         ),
       );
     // The key makes a retry on a weak signal return the same case, not a second one.
@@ -105,10 +121,17 @@ export async function saveCase(input: CaseInput) {
     if (existing.length) return existing[0].id;
     return found(
       await query(
-        `insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key)
-         values ($1,$2::date,coalesce($3::numeric, 0),$4,$5,$6,$7,$8,$9)
-         on conflict (client_key) do update set client_key=excluded.client_key returning id`,
-        [...values, k],
+        `with made as (
+           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key)
+           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid)
+           on conflict (client_key) do update set client_key=excluded.client_key returning id
+         ), added as (
+           insert into hearings (client_key, case_id, hearing_date, source)
+           select $9::uuid, id, $2::date, 'case' from made where $2::date > $10::date
+           on conflict (client_key) do nothing
+         )
+         select id from made`,
+        [...values, k, now],
       ),
     );
   }, 'staff');
