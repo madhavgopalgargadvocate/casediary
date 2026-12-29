@@ -255,6 +255,12 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
 .form-error { color: #fff; background: #a3182f; border-radius: 12px; padding: 12px 14px; }
 .form-error:empty { display: none; }
 .field { min-width: 0; }
+.parties { display: grid; gap: 8px; }
+.parties > b { justify-self: center; color: var(--accent); }
+@media (min-width: 640px) {
+  .parties { grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: end; }
+  .parties > b { line-height: 50px; }
+}
 .field label { display: grid; gap: 6px; }
 .field label > span { font-size: 15px; color: var(--soft); }
 .field input, .field textarea, .field select {
@@ -377,18 +383,19 @@ details > .field { margin-top: 14px; }
   body:has(.printout) :is(.topbar, .tabbar, .toast), main:has(.printout) > :not(.printout) { display: none !important; }
   main:has(.printout) { max-width: none; margin: 0; padding: 0; }
   .printout { display: block; font-size: 11pt; line-height: 1.35; }
-  .printout h1 { margin-bottom: 6mm; font-size: 22pt; line-height: 1.2; text-align: center; }
-  .printout table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .printout th, .printout td { border: 1px solid #555; padding: 2.4mm 2.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  .printout th { font-size: 10pt; font-weight: 700; background: #eee; overflow-wrap: normal; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .printout th:nth-child(1) { width: 15%; }
-  .printout th:nth-child(2) { width: 13%; }
-  .printout th:nth-child(4) { width: 18%; }
-  .printout th:nth-child(5) { width: 15%; }
-  .printout th:nth-child(6) { width: 19%; }
-  .printout .contact { white-space: nowrap; }
+  .printout header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4mm; margin-bottom: 5mm; }
+  .printout h1 { grid-column: 2; font-size: 18pt; line-height: 1.2; text-align: center; }
+  .printout header p { grid-column: 3; display: grid; text-align: right; font-size: 8.5pt; line-height: 1.35; }
+  .printout header b { font-size: 11pt; font-weight: 700; }
+  /* Columns take the width their text needs, so most rows stay on one line. */
+  .printout table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+  .printout th, .printout td { border: 1px solid #555; padding: 2.2mm 2mm; vertical-align: top; overflow-wrap: break-word; }
+  .printout th { font-size: 10pt; font-weight: 700; text-align: center; white-space: nowrap; background: #eee; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .printout td { text-align: left; }
+  .printout .short { text-align: center; white-space: nowrap; }
+  .printout .contact { min-width: 27mm; text-align: center; white-space: nowrap; }
   .printout td b { font-weight: 600; }
-  .printout small { display: block; font-size: 9.5pt; color: #333; }
+  .printout small { font-size: 9pt; color: #333; white-space: nowrap; }
   .printout thead { display: table-header-group; }
   .printout tr { break-inside: avoid; }
 }

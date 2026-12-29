@@ -65,10 +65,18 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
   );
 }
 
+/** "Rahul Versus Ankur" -> ["Rahul", "Ankur"]. A name without a "Vs" is one party. */
+function parties(name: string): [string, string] {
+  const m = name.match(/^(.*?\S)\s+(?:v(?:ersu)?s\.?|v\/s\.?|v\.)\s+(\S.*)$/i);
+  return m ? [m[1], m[2]] : [name, ''];
+}
+
 export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case; more?: boolean; onSaved: (id?: number) => void }) {
   const staff = useContext(Staff);
   const [key] = useState(newKey);
-  const [name, setName] = useState(item?.name ?? '');
+  const [was] = useState(() => parties(item?.name ?? ''));
+  const [first, setFirst] = useState(was[0]);
+  const [second, setSecond] = useState(was[1]);
   const [total, setTotal] = useState(item?.total ? amountText(item.total) : '');
   const [date, setDate] = useState(item?.date ?? today());
   const [description, setDescription] = useState(item?.description ?? '');
@@ -81,7 +89,10 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
   const [showMore] = useState(more || !!(item?.clientName || item?.mobile || item?.caseNo || item?.cnr));
 
   async function save() {
-    if (!name.trim()) return 'Enter the case name.';
+    const [a, b] = [first.trim(), second.trim()];
+    if (!a) return 'Enter the first party.';
+    // Left as it was written before, unless a party changed
+    const name = item && a === was[0] && b === was[1] ? item.name : b ? `${a} Vs ${b}` : a;
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
@@ -90,10 +101,22 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
 
   return (
     <Sheet title={item ? 'Edit case' : 'New case'} onClose={p.onClose} onSave={save}>
-      <Field label="Case name">
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus={!item}
-          autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
-      </Field>
+      <div className="parties">
+        <Field label="First party">
+          <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={98} autoFocus={!item}
+            autoComplete="off" autoCapitalize="words" enterKeyHint="next" onKeyDown={(e) => {
+              // Enter goes on to the other party instead of saving half a name
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing || second) return;
+              e.preventDefault();
+              e.currentTarget.closest('.parties')?.querySelectorAll('input')[1].focus();
+            }} />
+        </Field>
+        <b>Vs</b>
+        <Field label="Second party">
+          <input value={second} onChange={(e) => setSecond(e.target.value)} maxLength={98}
+            autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
+        </Field>
+      </div>
       {!staff && <AmountField label="Total amount (optional)" value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
       <Field label="Date" hint={date > today() && date !== item?.date ? 'Also goes in the Diary as a court date.' : undefined}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />

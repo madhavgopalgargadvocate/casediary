@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import { generateVAPIDKeys } from 'web-push';
 import { findNextDate, needsCheck, readCourtAnswer } from '../lib/ecourts.ts';
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
+import { hinduDate } from '../lib/panchang.ts';
 
 const PORT = 3199;
 const URL = `http://localhost:${PORT}`;
@@ -107,6 +108,10 @@ const dates = [
   ['no dates here', null],
 ];
 check('finds the next date in eCourts text', dates.every(([t, want]) => findNextDate(t, NOW) === want), dates.map(([t]) => findNextDate(t, NOW)).join());
+check('Hindu dates as published', [
+  ['2026-12-29', 'Paush Krishna Shashthi 2083'], ['2026-09-04', 'Bhadrapad Krishna Ashtami 2083'], ['2025-10-02', 'Ashwin Shukla Dashami 2082'],
+  ['2026-05-17', 'Adhik Jyeshtha Shukla Pratipada 2083'], ['2024-04-09', 'Chaitra Shukla Pratipada 2081'], ['2027-01-22', 'Paush Shukla Purnima 2083'],
+].every(([day, name]) => { const h = hinduDate(day); return `${h.english} ${h.samvat}` === name; }));
 check('mobile numbers', [['98765 43210', '919876543210'], ['+91-98765-43210', '919876543210'], ['09876543210', '919876543210'], ['919876543210', '919876543210'], ['+1 415 555 0100', '14155550100'], ['12345', null], ['1234567890', null], ['', '']].every(([a, b]) => cleanMobile(a) === b));
 check('CNR numbers', cleanCnr('mhau01-999999-2015') === 'MHAU019999992015' && cleanCnr('MHAU01') === null && cleanCnr('') === '');
 
@@ -207,8 +212,8 @@ try {
   // Add a case
   await page.click('.add');
   await tap('Save', 'dialog');
-  check('empty name refused', await sees('Enter the case name.'));
-  await type('Case name', 'Test & Sons <b>');
+  check('empty name refused', await sees('Enter the first party.'));
+  await type('First party', 'Test & Sons <b>');
   await type('Total amount (optional)', '1250000');
   check('commas while typing', (await (await field('Total amount (optional)')).evaluate((e) => e.value)) === '12,50,000');
   check('amount in words', await sees('= 12.5 lakh'));
@@ -592,7 +597,7 @@ try {
   const newCase = async (name, cnr, ...dates) => {
     await page.goto(URL);
     await page.click('.add');
-    await type('Case name', name);
+    await type('First party', name);
     await type('Total amount (optional)', '1000');
     await tap('Save', 'dialog');
     await sees('Add client mobile and CNR');
@@ -893,7 +898,7 @@ try {
 
   // Small iPhone, crore amounts, dark mode
   await page.click('.add');
-  await type('Case name', 'Very Long Name Infrastructure Development Corporation Limited');
+  await type('First party', 'Very Long Name Infrastructure Development Corporation Limited');
   await type('Total amount (optional)', '999999999999');
   await tap('Save', 'dialog');
   await sees('Case saved');
@@ -929,6 +934,38 @@ try {
     wide.push(await fits());
   }
   check('laptop: menu at the side, works inside a case, every screen fits', side && wide.every(Boolean), `${side} ${wide}`);
+
+  // Two parties, joined as one name
+  {
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.goto(URL);
+    await page.click('.add');
+    await page.waitForSelector('dialog');
+    await type('First party', 'Ram Lal');
+    await page.keyboard.press('Enter');
+    check('Enter goes on to the second party', await page.evaluate(() => !!document.querySelector('dialog') && document.activeElement === document.querySelectorAll('.parties input')[1]));
+    await page.keyboard.type('Shyam Lal');
+    await shot('46-parties');
+    await tap('Save', 'dialog');
+    await sees('Case saved');
+    const title = () => page.$eval('.hero h1', (e) => e.innerText);
+    check('two parties make one name', (await title()) === 'Ram Lal Vs Shyam Lal', await title());
+    await tap('Edit', 'header');
+    await page.waitForSelector('dialog');
+    const both = await page.$$eval('.parties input', (l) => l.map((e) => e.value));
+    check('editing shows both parties apart', both.join('|') === 'Ram Lal|Shyam Lal', both.join('|'));
+    await setIn('Second party', '');
+    await setIn('First party', 'State versus Mohan');
+    await tap('Save', 'dialog');
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    await tap('Edit', 'header');
+    await page.waitForSelector('dialog');
+    const split = await page.$$eval('.parties input', (l) => l.map((e) => e.value));
+    await setIn('Client name', 'Mohan').catch(() => {});
+    await tap('Save', 'dialog');
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    check('an older name is split, and kept as written', split.join('|') === 'State|Mohan' && (await title()) === 'State versus Mohan', `${split} ${await title()}`);
+  }
 
   // Up to three mobile numbers. The first is the one on paper.
   {
@@ -1021,8 +1058,12 @@ try {
     rows: document.querySelectorAll('.printout tbody tr').length,
     alone: ['.topbar', '.tabbar', '.hero', '.columns'].every((q) => !document.querySelector(q)?.getClientRects().length),
     ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
-  check('paper has court, case, purpose and next date', paper.heads.join() === 'Next date of hearing,Court name,Case name,Purpose,Last date of hearing,Contact no.' && paper.rows >= 2 && paper.alone && paper.next.includes(dm(until(20))) && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
+  check('paper has court, case, purpose and next date', paper.heads.join() === 'Next date,Court,Party Name,Purpose,Last date,Contact no.' && paper.rows >= 2 && paper.alone && paper.next.includes(dm(until(20))) && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
   check('paper dates are DD/MM and contact numbers fit', [...paper.dates, ...paper.next].every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
+  const hindi = await page.$eval('.printout header p', (e) => { const a = e.getBoundingClientRect(), b = document.querySelector('.printout h1').getBoundingClientRect(); return { text: e.innerText, right: a.left >= b.right, middle: Math.abs((b.left + b.right) / 2 - innerWidth / 2) }; });
+  check('Hindu date stands to the right of the date', /(Krishna|Shukla) \w+\s+Vikram Samvat 20\d\d/.test(hindi.text) && /[\u0900-\u097f]/.test(hindi.text) && hindi.right && hindi.middle < 3, JSON.stringify(hindi));
+  const tall = await page.$$eval('.printout thead th', (l) => l.map((e) => [e.getBoundingClientRect().height, getComputedStyle(e).textAlign]));
+  check('print headings are centred on one line', tall.every(([h, a]) => h < 40 && a === 'center'), JSON.stringify(tall));
   const top = await page.$eval('.printout h1', (e) => [e.innerText, getComputedStyle(e).textAlign]);
   check('paper is headed by the full date alone, in the centre', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(top[0]) && top[1] === 'center' && !/Case Diary|Ankur Garg/.test(paper.text), `${top} ${paper.text}`);
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);

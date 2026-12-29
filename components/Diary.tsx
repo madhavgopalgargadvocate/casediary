@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
@@ -48,6 +48,10 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
   const day = picked ?? now;
   const [month, setMonth] = useState(day.slice(0, 7));
 
+  // Loaded after the screen, as only the printed page needs it
+  const [hindu, setHindu] = useState<typeof import('@/lib/panchang').hinduDate | null>(null);
+  useEffect(() => { import('@/lib/panchang').then((m) => setHindu(() => m.hinduDate), () => {}); }, []);
+
   const all: Entry[] = cases
     .flatMap((c) => c.hearings.map((h) => ({ c, h })))
     .sort((a, b) => a.h.date.localeCompare(b.h.date) || a.h.id - b.h.id);
@@ -87,6 +91,7 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
   };
 
   const list = on(day);
+  const samvat = hindu && list.length > 0 ? hindu(day) : null;
   // By court on paper, so one court's cases stand together
   const printed = [...list].sort((a, b) => (a.h.court || '\uffff').localeCompare(b.h.court || '\uffff') || a.c.name.localeCompare(b.c.name));
   return (
@@ -162,20 +167,29 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
       {/* Only on paper */}
       {list.length > 0 && (
         <section className="printout">
-          <h1>{fullDate(day)}</h1>
+          <header>
+            <h1>{fullDate(day)}</h1>
+            {samvat && (
+              <p>
+                <b lang="hi">{samvat.hindi}</b>
+                <span>{samvat.english}</span>
+                <span>Vikram Samvat {samvat.samvat}</span>
+              </p>
+            )}
+          </header>
           <table>
             <thead>
-              <tr><th>Next date of hearing</th><th>Court name</th><th>Case name</th><th>Purpose</th><th>Last date of hearing</th><th>Contact no.</th></tr>
+              <tr><th>Next date</th><th>Court</th><th>Party Name</th><th>Purpose</th><th>Last date</th><th>Contact no.</th></tr>
             </thead>
             <tbody>
               {printed.map((e) => (
                 <tr key={e.h.id}>
                     {/* Empty until the next date is entered, to write in by hand */}
-                    <td>{dayMonth(after(e))}</td>
+                    <td className="short">{dayMonth(after(e))}</td>
                     <td>{e.h.court}</td>
-                    <td><b>{e.c.name}</b>{e.c.caseNo && <small>{e.c.caseNo}</small>}</td>
+                    <td><b>{e.c.name}</b>{e.c.caseNo && <> <small>{e.c.caseNo}</small></>}</td>
                     <td>{e.h.purpose}</td>
-                    <td>{dayMonth(before(e))}</td>
+                    <td className="short">{dayMonth(before(e))}</td>
                     <td className="contact">{showMobile(e.c.mobile)}</td>
                   </tr>
               ))}
