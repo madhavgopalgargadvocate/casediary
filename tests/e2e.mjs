@@ -930,6 +930,61 @@ try {
   }
   check('laptop: menu at the side, works inside a case, every screen fits', side && wide.every(Boolean), `${side} ${wide}`);
 
+  // Next date and purpose typed in the diary itself, and the day on paper
+  {
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.goto(URL + '/?tab=diary');
+  const forms = () => page.$$eval('.next-form', (l) => l.map((f) => f.getAttribute('aria-label')));
+  const open1 = await forms();
+  const inline = async (label, day, purpose, how) => {
+    const form = await page.waitForSelector(`.next-form[aria-label="${label}"]`);
+    await form.$eval('input[type=date]', (e, day) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day); e.dispatchEvent(new Event('input', { bubbles: true })); }, day);
+    const box = await form.$('input[list]');
+    await box.type(purpose);
+    if (how === 'enter') await box.press('Enter');
+    else await (await form.$('button')).click();
+  };
+  await page.$eval('.next-form', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('40-inline-phone');
+  const small = [];
+  for (const width of [320, 390, 768, 1000, 1366, 1920]) {
+    await page.setViewport({ width, height: 800 });
+    small.push(await fits() && await page.$$eval('.next-form', (l) => l.every((f) => [...f.querySelectorAll('input, button')].every((e) => { const a = e.getBoundingClientRect(), b = f.closest('li').getBoundingClientRect(); return a.width >= 90 && a.height >= 44 && a.right <= b.right && a.left >= b.left; }))));
+  }
+  check('next date boxes fit every width', open1.length > 1 && small.every(Boolean), `${open1} ${small}`);
+  await page.setViewport({ width: 1366, height: 800 });
+  await page.$eval('.next-form', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('41-inline-laptop');
+  check('a next date already entered is shown', /Khan Partnership Matter[^]*Next: [^\n]+ · Evidence/.test(await body()));
+  await page.click('.next-form button');
+  check('next date is asked for in the list', await sees('Choose the next date.'));
+  await inline(open1[0], '2020-01-01', '', 'click');
+  check('an earlier next date is refused in the list', await sees('must be after this one'));
+  const caseOf = (label) => label.replace('Next date: ', '');
+  await inline(open1[0], until(20), 'Final hearing', 'enter');
+  check('Enter saves the next date and purpose', (await sees('· Final hearing')) && (await forms()).length === open1.length - 1);
+  check('the cursor moves on to the next case', await page.evaluate(() => document.activeElement?.closest('.next-form') !== null && document.activeElement?.type === 'date'));
+  await inline(open1[1], until(21), 'Cross examination', 'click');
+  await page.waitForFunction((n) => document.querySelectorAll('.next-form').length === n, {}, open1.length - 2);
+  check('Save button does the same', (await body()).includes('· Cross examination'));
+  await page.reload();
+  check('saved next dates stay', (await body()).includes('· Final hearing') && (await body()).includes('· Cross examination'));
+
+  await page.evaluate(() => { window.print = () => { window.printed = document.title; }; });
+  await tap('Print', 'main');
+  check('Print opens with the day as its name', (await page.evaluate(() => window.printed))?.startsWith('Case Diary '));
+  await page.emulateMediaType('print');
+  const paper = await page.evaluate(() => ({
+    heads: [...document.querySelectorAll('.printout th')].map((e) => e.innerText), text: document.querySelector('.printout').innerText,
+    rows: document.querySelectorAll('.printout tbody tr').length,
+    alone: ['.topbar', '.tabbar', '.hero', '.columns'].every((q) => !document.querySelector(q)?.getClientRects().length),
+    ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
+  check('paper has court, case, purpose and next date', paper.heads.join() === 'No.,Court name,Case name,Purpose,Next date of hearing' && paper.rows >= 2 && paper.alone && paper.text.includes('Final hearing') && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
+  check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
+  if (process.env.SHOTS) { await page.setViewport({ width: 794, height: 560 }); await shot('42-paper'); await page.pdf({ path: process.env.SHOTS + '/diary.pdf', format: 'A4', preferCSSPageSize: true }); }
+  await page.emulateMediaType();
+  }
+
   // Lock, then guess
   await page.goto(URL + '/?tab=settings');
   check('Log out is last in Settings', (await page.$$eval('main .settings button', (l) => l.at(-1).textContent)) === 'Log out');

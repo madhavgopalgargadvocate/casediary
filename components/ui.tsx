@@ -54,6 +54,7 @@ const paths = {
   share: 'M12 15V4M8 7.500L12 3.500l4 4M6 11H5v9.500h14V11h-1',
   copy: 'M8 8h11v12H8zM5 16V4h11',
   forward: 'M9 5l7 7-7 7',
+  print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',
   download: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14',
 };
 

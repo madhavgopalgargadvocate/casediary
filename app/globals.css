@@ -173,7 +173,15 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
 .days .now { font-weight: 700; color: var(--accent); }
 .days [aria-pressed='true'] { background: #8a1a33; color: #fff; }
 .days [aria-pressed='true'] i { background: #fff; color: #6b1326; }
-.diary-day { margin-top: 18px; }
+.diary-day { margin-top: 18px; flex-wrap: wrap; }
+.rows.split li:has(.next-form) { flex-wrap: wrap; }
+.next-form { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 2px 0 14px 16px; }
+.next-form .field { flex: 1 1 136px; }
+.next-form .field label { gap: 3px; }
+.next-form .field input { min-height: 48px; padding: 10px 12px; background: var(--page); }
+.rows .next-form .button { background: #8a1a33; color: #fff; flex: 1 1 96px; width: auto; min-height: 48px; padding: 0 16px; justify-content: center; }
+.next-form p { flex: 1 0 100%; }
+.printout { display: none; }
 
 /* Settings */
 .rows a { display: flex; width: 100%; min-height: 56px; padding: 11px 16px; justify-content: space-between; align-items: center; gap: 14px; }
@@ -358,4 +366,28 @@ details > .field { margin-top: 14px; }
   .ledger .owed button:hover, .ledger .paid button:hover { background: rgb(128 128 128 / .12); }
   .button:hover, .chip:hover, .tabbar .add:hover { filter: brightness(1.08); }
   .rows button.chip:hover { background: var(--tint); }
+}
+
+/* The day's list on paper, or as a PDF */
+@media print {
+  @page { margin: 14mm 12mm; }
+  html, body { background: #fff; color: #000; min-height: 0; color-scheme: light; }
+  body:has(.printout) { padding: 0; }
+  body:has(.printout) :is(.topbar, .tabbar, .toast), main:has(.printout) > :not(.printout) { display: none !important; }
+  main:has(.printout) { max-width: none; margin: 0; padding: 0; }
+  .printout { display: block; font-size: 11pt; line-height: 1.35; }
+  .printout header { margin-bottom: 5mm; }
+  .printout h1 { font-size: 18pt; line-height: 1.2; }
+  .printout header p { display: flex; justify-content: space-between; gap: 10mm; margin-top: 1mm; font-size: 12pt; }
+  .printout table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .printout th, .printout td { border: 1px solid #555; padding: 2.4mm 2.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .printout th { font-size: 10pt; font-weight: 700; background: #eee; overflow-wrap: normal; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .printout th:nth-child(1) { width: 9%; }
+  .printout th:nth-child(2) { width: 23%; }
+  .printout th:nth-child(4) { width: 18%; }
+  .printout th:nth-child(5) { width: 21%; }
+  .printout td b { font-weight: 600; }
+  .printout small { display: block; font-size: 9.5pt; color: #333; }
+  .printout thead { display: table-header-group; }
+  .printout tr { break-inside: avoid; }
 }

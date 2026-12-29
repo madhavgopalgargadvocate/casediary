@@ -36,6 +36,9 @@ type Tab = keyof typeof TABS;
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Something is typed in the diary list and not saved yet */
+const typing = () => [...document.querySelectorAll<HTMLInputElement>('.next-form input')].some((i) => i.value);
+
 type Toast = { text: string; undo?: () => void; link?: { label: string; href: string }; n: number } | null;
 
 const greeting = () => {
@@ -113,7 +116,7 @@ export function Ledger({ initial, profile, alertKey, version }: {
       fetch('/api/version', { cache: 'no-store' })
         .then(async (r) => {
           const latest = r.ok ? await r.text() : '';
-          if (latest && latest !== version && !busy.current) window.location.reload();
+          if (latest && latest !== version && !busy.current && !typing()) window.location.reload();
         })
         .catch(() => {});
     };
@@ -272,7 +275,8 @@ export function Ledger({ initial, profile, alertKey, version }: {
         ) : tab === 'overview' ? (
           <Overview cases={cases} owner={owner} upi={upi} onOpen={openCase} />
         ) : tab === 'diary' ? (
-          <Diary cases={cases} picked={diaryDay} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
+          <Diary cases={cases} owner={owner} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
+            onNext={(next) => say(`Next date ${longDate(next)}`)}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (
           <Settings staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />

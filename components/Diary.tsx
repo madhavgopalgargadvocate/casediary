@@ -3,18 +3,34 @@
 import { useState } from 'react';
 import { addDays, lastMonths, longDate, monthName, promiseWhen, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
-import type { Case, Hearing } from '@/lib/types';
+import type { Case, Hearing, Result } from '@/lib/types';
+import { NextForm, PURPOSES } from './Forms';
 import { Icon } from './ui';
 
 type Entry = { c: Case; h: Hearing };
 
-export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
+/** The case's next court date after this one */
+const after = ({ c, h }: Entry) =>
+  c.hearings.filter((x) => x.date > h.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+
+/** Saved as a PDF, the file gets the page title as its name. */
+function print(day: string) {
+  const title = document.title;
+  document.title = `Case Diary ${longDate(day)}`;
+  window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+  window.print();
+}
+
+export function Diary({ cases, owner, picked, send, onPick, onOpen, onAdd, onClose, onNext }: {
   cases: Case[];
+  owner: string;
   picked: string | null;
+  send: (change: () => Promise<Result>, done: (id?: number) => void) => Promise<string | null>;
   onPick: (day: string) => void;
   onOpen: (id: number) => void;
   onAdd: () => void;
   onClose: (c: Case, h: Hearing) => void;
+  onNext: (day: string) => void;
 }) {
   const now = today();
   const day = picked ?? now;
@@ -34,7 +50,10 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
   const length = Number(addDays(shift(month, 1) + '-01', -1).slice(8));
   const dates = Array.from({ length }, (_, i) => addDays(first, i));
 
-  const row = ({ c, h }: Entry, withDate: boolean) => (
+  const row = (e: Entry, withDate: boolean) => {
+    const { c, h } = e;
+    const following = h.closed || h.date <= now ? after(e) : undefined;
+    return (
     <li key={h.id}>
       <button onClick={() => onOpen(c.id)}>
         <span>
@@ -43,14 +62,19 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
           <small>{[h.court, h.purpose].filter(Boolean).join(' · ')}</small>
           {h.source === 'ecourts' && !h.closed && <small>From eCourts</small>}
           {h.outcome && <small className="outcome">{h.outcome}</small>}
+          {following && <small className="outcome">Next: {[longDate(following.date), following.purpose].filter(Boolean).join(' · ')}</small>}
         </span>
         {(h.closed || h.date > now) && <span className="end"><Icon name={h.closed ? 'check' : 'forward'} size={18} /></span>}
       </button>
       {!h.closed && h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={`After court: ${c.name}`}>After court</button>}
+      {!h.closed && h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
     </li>
-  );
+    );
+  };
 
   const list = on(day);
+  // By court on paper, so one court's cases stand together
+  const printed = [...list].sort((a, b) => (a.h.court || '\uffff').localeCompare(b.h.court || '\uffff') || a.c.name.localeCompare(b.c.name));
   return (
     <>
       <section className="hero">
@@ -97,7 +121,10 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
         <div className="heading diary-day">
           <h2>{longDate(day)}</h2>
           {list.length > 0 && (
-            <a className="chip" href={dayListLink(day, list)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Send list</a>
+            <span className="chips">
+              <button className="chip" onClick={() => print(day)}><Icon name="print" size={18} />Print</button>
+              <a className="chip" href={dayListLink(day, list)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Send list</a>
+            </span>
           )}
         </div>
         {list.length ? (
@@ -116,6 +143,36 @@ export function Diary({ cases, picked, onPick, onOpen, onAdd, onClose }: {
         </section>
       )}
       </div>
+      <datalist id="purposes">{PURPOSES.map((p) => <option key={p} value={p} />)}</datalist>
+
+      {/* Only on paper */}
+      {list.length > 0 && (
+        <section className="printout">
+          <header>
+            <h1>Case Diary</h1>
+            <p><b>{longDate(day)}</b>{owner && <span>{owner}</span>}</p>
+          </header>
+          <table>
+            <thead>
+              <tr><th>No.</th><th>Court name</th><th>Case name</th><th>Purpose</th><th>Next date of hearing</th></tr>
+            </thead>
+            <tbody>
+              {printed.map((e, i) => {
+                const next = after(e);
+                return (
+                  <tr key={e.h.id}>
+                    <td>{i + 1}</td>
+                    <td>{e.h.court}</td>
+                    <td><b>{e.c.name}</b>{e.c.caseNo && <small>{e.c.caseNo}</small>}</td>
+                    <td>{e.h.purpose}</td>
+                    <td>{next && <>{longDate(next.date)}{next.purpose && <small>{next.purpose}</small>}</>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
     </>
   );
 }

@@ -182,7 +182,7 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
   );
 }
 
-const PURPOSES = ['Arguments', 'Evidence', 'Reply', 'Order', 'Appearance'];
+export const PURPOSES = ['Arguments', 'Evidence', 'Reply', 'Order', 'Appearance'];
 
 function PurposeField({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
   return (
@@ -199,13 +199,57 @@ function PurposeField({ label, value, onChange }: { label: string; value: string
 }
 
 /** Says the weekday, and how busy that day already is, before he agrees to a date. */
-function DayHint({ day, cases, except }: { day: string; cases: Case[]; except?: number }) {
+export function DayHint({ day, cases, except }: { day: string; cases: Case[]; except?: number }) {
   if (!day) return null;
   const n = cases.flatMap((c) => c.hearings).filter((h) => h.date === day && h.id !== except).length;
   return (
     <span className={weekday(day) === 0 ? 'warn' : 'words'}>
       {dayName(day)}, {n ? `${n} other ${n === 1 ? 'case' : 'cases'} that day` : 'no other case that day'}
     </span>
+  );
+}
+
+/** The next date and purpose, typed right in the diary list. Enter saves. */
+export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'> & {
+  cases: Case[];
+  of: Case;
+  item: Hearing;
+  onSaved: (next: string) => void;
+}) {
+  const [key] = useState(newKey);
+  const [next, setNext] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    if (!next) return setError('Choose the next date.');
+    if (next <= item.date) return setError('The next date must be after this one.');
+    // With a keyboard, go straight on to the following case.
+    const forms = [...document.querySelectorAll<HTMLFormElement>('.next-form')];
+    const following = matchMedia('(hover: hover)').matches ? forms[forms.indexOf(e.currentTarget) + 1] : undefined;
+    setBusy(true);
+    const problem = await send(() => closeHearing({ id: item.id, key, outcome: '', next, purpose }), () => {
+      onSaved(next);
+      following?.querySelector('input')?.focus();
+    });
+    setBusy(false);
+    if (problem) setError(problem);
+  }
+
+  return (
+    <form className="next-form" onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Next date: ${of.name}`}>
+      <Field label="Next date">
+        <input type="date" value={next} min={addDays(item.date, 1)} onChange={(e) => setNext(e.target.value)} />
+      </Field>
+      <Field label="Purpose">
+        <input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} list="purposes" autoComplete="off" enterKeyHint="done" />
+      </Field>
+      <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      {(error || next) && <p role="alert">{error ? <span className="warn">{error}</span> : <DayHint day={next} cases={cases} />}</p>}
+    </form>
   );
 }
 

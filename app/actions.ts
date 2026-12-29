@@ -224,9 +224,16 @@ export async function closeHearing(input: CloseInput) {
         `with done as (
            update hearings set outcome=$1, closed=true, updated_at=now()
            where id=$2 and deleted_at is null returning id, case_id, court
+         ), there as (
+           -- The case may already have that date, from the case form or eCourts.
+           update hearings h set purpose=case when $4::text = '' then h.purpose else $4::text end,
+             court=case when h.court = '' then done.court else h.court end, updated_at=now()
+           from done where h.case_id=done.case_id and h.id <> done.id and h.hearing_date=$3::date
+             and not h.closed and h.deleted_at is null returning h.id
          ), following as (
            insert into hearings (case_id, court, hearing_date, purpose, client_key)
-           select case_id, court, $3::date, $4::text, $5::uuid from done where $3::date is not null
+           select case_id, court, $3::date, $4::text, $5::uuid from done
+           where $3::date is not null and not exists (select 1 from there)
            on conflict (client_key) do nothing
          )
          select id from done`,
