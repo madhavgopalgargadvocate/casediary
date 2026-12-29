@@ -280,6 +280,7 @@ small.warn, small .warn { font-size: 14px; }
 .login label { color: var(--cover-soft); }
 .login form input { width: 232px; height: 60px; border: 1px solid rgb(255 255 255 / .4); border-radius: 14px; background: rgb(0 0 0 / .18); color: #fff; font-size: 28px; letter-spacing: .35em; text-align: center; padding-left: .35em; }
 .login :focus-visible { outline-color: #fff; }
+.login form .button { width: 232px; background: #fff; color: #6b1326; }
 .login form p { min-height: 48px; max-width: 28ch; }
 
 @media (prefers-reduced-motion: no-preference) {

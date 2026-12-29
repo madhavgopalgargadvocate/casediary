@@ -1,10 +1,11 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useRef } from 'react';
 import { login } from '../actions';
 
 export function LoginForm() {
   const [state, action, busy] = useActionState(login, null);
+  const length = useRef(0);
   return (
     <form action={action}>
       {/* Lets the iPhone save the PIN and fill it with Face ID */}
@@ -22,9 +23,14 @@ export function LoginForm() {
         aria-describedby="pin-message"
         onChange={(e) => {
           e.target.value = e.target.value.replace(/\D/g, '');
-          if (e.target.value.length === 6) e.target.form?.requestSubmit();
+          const before = length.current;
+          length.current = e.target.value.length;
+          // Only when the sixth digit is typed. A PIN the browser fills in arrives all at once,
+          // and sending that would log in again right after Log out.
+          if (before === 5 && length.current === 6) e.target.form?.requestSubmit();
         }}
       />
+      <button className="button">Open</button>
       <p id="pin-message" role="alert">{busy ? 'Opening…' : state?.error}</p>
     </form>
   );

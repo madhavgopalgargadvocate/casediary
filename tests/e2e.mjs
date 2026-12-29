@@ -940,6 +940,19 @@ try {
   await page.waitForSelector('#pin');
   await page.goto(URL);
   check('lock signs out', page.url().endsWith('/login'));
+  // A browser that saved the PIN fills it in on its own. That must not undo the log out.
+  await page.waitForSelector('#pin');
+  await page.$eval('#pin', (e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '735102'); e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await new Promise((r) => setTimeout(r, 1500));
+  check('a PIN filled in by the browser does not log in by itself', page.url().endsWith('/login') && !!(await page.$('#pin')));
+  await shot('38-filled');
+  await page.click('.login button');
+  await page.waitForSelector('.tabbar');
+  check('Open logs in with the filled PIN', true);
+  await page.goto(URL + '/?tab=settings');
+  await tap('Log out');
+  await page.waitForSelector('#pin');
+  await page.goto(URL);
   for (let i = 0; i < 5; i++) {
     await page.waitForSelector('#pin');
     await page.type('#pin', '00000' + i);
