@@ -984,6 +984,8 @@ try {
     ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
   check('paper has court, case, purpose and next date', paper.heads.join() === ',Court name,Case name,Purpose,Next date of hearing,Contact no.' && paper.first === '' && paper.rows >= 2 && paper.alone && paper.text.includes('Final hearing') && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
   check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.some(Boolean) && paper.contacts.some((c) => /\d{5}/.test(c)) && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
+  const top = await page.$eval('.printout h1', (e) => [e.innerText, getComputedStyle(e).textAlign]);
+  check('paper is headed by the full date alone, in the centre', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(top[0]) && top[1] === 'center' && !/Case Diary|Ankur Garg/.test(paper.text), `${top} ${paper.text}`);
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
   if (process.env.SHOTS) { await page.setViewport({ width: 794, height: 560 }); await shot('42-paper'); await page.pdf({ path: process.env.SHOTS + '/diary.pdf', format: 'A4', preferCSSPageSize: true }); }
   await page.emulateMediaType();

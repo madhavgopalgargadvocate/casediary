@@ -275,7 +275,7 @@ export function Ledger({ initial, profile, alertKey, version }: {
         ) : tab === 'overview' ? (
           <Overview cases={cases} owner={owner} upi={upi} onOpen={openCase} />
         ) : tab === 'diary' ? (
-          <Diary cases={cases} owner={owner} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
+          <Diary cases={cases} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
             onNext={(next) => say(`Next date ${longDate(next)}`)}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { addDays, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
+import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
 import { NextForm, PURPOSES } from './Forms';
@@ -13,6 +13,10 @@ type Entry = { c: Case; h: Hearing };
 const after = ({ c, h }: Entry) =>
   c.hearings.filter((x) => x.date > h.date).sort((a, b) => a.date.localeCompare(b.date))[0];
 
+/** "Tuesday, 29 December 2026" */
+const fullDate = (day: string) =>
+  `${dayName(day)}, ${Number(day.slice(8))} ${new Date(`${day}T00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })} ${day.slice(0, 4)}`;
+
 /** Saved as a PDF, the file gets the page title as its name. */
 function print(day: string) {
   const title = document.title;
@@ -21,9 +25,8 @@ function print(day: string) {
   window.print();
 }
 
-export function Diary({ cases, owner, picked, send, onPick, onOpen, onAdd, onClose, onNext }: {
+export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onNext }: {
   cases: Case[];
-  owner: string;
   picked: string | null;
   send: (change: () => Promise<Result>, done: (id?: number) => void) => Promise<string | null>;
   onPick: (day: string) => void;
@@ -148,10 +151,7 @@ export function Diary({ cases, owner, picked, send, onPick, onOpen, onAdd, onClo
       {/* Only on paper */}
       {list.length > 0 && (
         <section className="printout">
-          <header>
-            <h1>Case Diary</h1>
-            <p><b>{longDate(day)}</b>{owner && <span>{owner}</span>}</p>
-          </header>
+          <h1>{fullDate(day)}</h1>
           <table>
             <thead>
               {/* The first column stays empty, to write in by hand */}
