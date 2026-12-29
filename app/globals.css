@@ -272,7 +272,7 @@ small.warn, small .warn { font-size: 14px; }
 .empty .button { margin-top: 12px; padding: 0 32px; }
 
 /* PIN */
-.login { min-height: 100dvh; padding: calc(var(--safe-top) + 15vh) 24px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; background: var(--cover); color: #fff; }
+.login { max-width: none; min-height: 100dvh; padding: calc(var(--safe-top) + 15vh) 24px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; background: var(--cover); color: #fff; }
 .login img { border-radius: 16px; box-shadow: 0 0 0 1px rgb(255 255 255 / .25); }
 .login h1 { font-size: 28px; }
 .login > p { max-width: 34ch; color: var(--cover-soft); }

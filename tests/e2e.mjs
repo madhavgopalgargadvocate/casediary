@@ -188,6 +188,15 @@ try {
   await page.goto(URL);
   check('app opens on the PIN screen', page.url().endsWith('/login') && !(await body()).includes('Sharma'));
   await shot('1-pin');
+  const phoneSize = page.viewport();
+  const filled = [];
+  for (const width of [1093, 1366, 1920, 2560]) {
+    await page.setViewport({ width, height: 700 });
+    filled.push(await page.$eval('.login', (e) => { const r = e.getBoundingClientRect(); return r.left === 0 && r.right === document.documentElement.clientWidth; }));
+  }
+  await page.setViewport(phoneSize);
+  await page.waitForSelector('#pin');
+  check('PIN screen fills a laptop screen', filled.every(Boolean), filled.join());
   await page.type('#pin', '111111');
   check('wrong PIN refused', await sees('That PIN is not right'));
   await page.type('#pin', '482915');
