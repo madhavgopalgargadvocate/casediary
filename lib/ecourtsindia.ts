@@ -144,7 +144,7 @@ async function fillIn(c: Case, a: CourtAnswer) {
      where id=$5 and deleted_at is null
        and not exists (select 1 from hearings where case_id=$5 and hearing_date=$2::date)
      returning id`,
-    [randomUUID(), a.next, c.hearings[0]?.court || a.court, a.purpose, c.id],
+    [randomUUID(), a.next, c.court || a.court, a.purpose, c.id],
   );
   return rows.length > 0;
 }
@@ -164,6 +164,6 @@ export async function takeEcourtsDate(c: Case) {
     await query(
       `insert into hearings (client_key, case_id, hearing_date, court, purpose, source)
        values ($1,$2,$3::date,$4,$5,'ecourts')`,
-      [randomUUID(), c.id, c.ecourtsNext, c.hearings[0]?.court ?? '', c.ecourtsPurpose],
+      [randomUUID(), c.id, c.ecourtsNext, c.court, c.ecourtsPurpose],
     );
 }

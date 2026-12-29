@@ -54,7 +54,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 body:has(dialog[open]) { overflow: hidden; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; text-align: inherit; }
 a { color: inherit; text-decoration: none; }
 ul { list-style: none; padding: 0; }
@@ -94,12 +94,31 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
 .meter span { display: block; height: 100%; border-radius: 4px; background: #fff; transition: width .5s ease-out; }
 
 /* Cases */
-.search { position: relative; padding: 12px var(--gap); }
-.search svg { position: absolute; left: 32px; top: 24px; color: var(--soft); }
+.search { position: relative; display: flex; gap: 8px; padding: 12px var(--gap); }
+.search > svg { position: absolute; left: 32px; top: 24px; color: var(--soft); }
 .search input {
   width: 100%; height: 44px; padding: 0 12px 0 42px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--sheet); -webkit-appearance: none; appearance: none;
 }
+.filter { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line) !important; background: var(--sheet) !important; color: var(--accent); }
+.filter.on { background: #8a1a33 !important; color: #fff; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px; padding: 0 var(--gap) 12px; }
+.filters.folded { display: none; }
+.hero + .filters { padding: 14px var(--gap) 0; }
+select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--soft) 50%), linear-gradient(-45deg, transparent 50%, var(--soft) 50%) !important;
+  background-position: right 18px center, right 13px center !important; background-size: 5px 5px !important; background-repeat: no-repeat !important;
+  padding-right: 30px !important; text-overflow: ellipsis;
+}
+.filters select, .range input {
+  width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 16px;
+  background-color: var(--sheet); color: var(--ink); -webkit-appearance: none; appearance: none; text-align: left;
+}
+.filters select.on { background-color: var(--tint); border-color: var(--accent); }
+.range { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.range label { display: grid; gap: 3px; min-width: 0; font-size: 15px; color: var(--soft); }
+.found { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 var(--gap) 6px; color: var(--soft); font-size: 15px; }
+.found .when { min-height: 44px; }
 .ledger { background: var(--sheet); border-block: 1px solid var(--line); }
 .ledger li + li { border-top: 1px solid var(--line); }
 .ledger button { display: flex; width: 100%; }
@@ -350,12 +369,18 @@ details > .field { margin-top: 14px; }
   .toast, .toast.low { bottom: 28px; }
 
   .search { max-width: 520px; padding-top: 20px; }
-  .search svg { left: calc(var(--gap) + 12px); top: 32px; }
+  .search > svg { left: calc(var(--gap) + 12px); top: 32px; }
+  .filter { display: none; }
+  .filters, .filters.folded { display: flex; flex-wrap: wrap; }
+  .filters select { flex: 0 1 200px; }
+  .range { flex: 0 1 340px; }
+  .range label { display: flex; align-items: center; }
+  .found { justify-content: flex-start; }
   .ledger { margin: 0 var(--gap); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .serial { flex-basis: 64px; }
   .entry { grid-template-columns: minmax(0, 1fr) min(48%, 460px); column-gap: 24px; align-content: center; padding: 14px 20px 14px 18px; }
   .entry > :not(.figures) { grid-column: 1; }
-  .entry .figures { grid-column: 2; grid-row: 1 / span 4; align-self: center; margin: 0; }
+  .entry .figures { grid-column: 2; grid-row: 1 / span 5; align-self: center; margin: 0; }
   .entry .figures > span:not(.enter) { min-width: 0; text-align: right; }
 
   .hero-number { font-size: min(48px, calc(900px / (var(--chars) * .6))); }

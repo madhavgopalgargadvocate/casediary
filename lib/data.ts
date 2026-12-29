@@ -41,7 +41,7 @@ export async function getCases(): Promise<Case[]> {
   const [cases, payments, hearings, files] = await Promise.all([
     query(`select id, name, case_date::text as date, total_amount::float8 as total, description,
                   promised_on::text as promised, client_name as "clientName", client_mobile as mobile, client_mobile2 as mobile2, client_mobile3 as mobile3,
-                  case_no as "caseNo", cnr, ecourts_next::text as "ecourtsNext",
+                  case_no as "caseNo", court, cnr, ecourts_next::text as "ecourtsNext",
                   (ecourts_checked_at at time zone 'Asia/Kolkata')::date::text as "ecourtsOn",
                   ecourts_purpose as "ecourtsPurpose", ecourts_status as "ecourtsStatus", ecourts_note as "ecourtsNote"
            from cases where deleted_at is null order by id desc`),
@@ -59,15 +59,29 @@ export async function getCases(): Promise<Case[]> {
   return cases.map((c) => {
     const list = paymentsOf.get(c.id) ?? [];
     const received = Math.round(list.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+    const dates = hearingsOf.get(c.id) ?? [];
     return {
       ...c,
+      court: c.court || dates.find((h) => h.court)?.court || '',
       payments: list,
       files: filesOf.get(c.id) ?? [],
-      hearings: hearingsOf.get(c.id) ?? [],
+      hearings: dates,
       received,
       pending: Math.max(0, Math.round((c.total - received) * 100) / 100),
     } as Case;
   });
+}
+
+/** The courts from Settings and any other in use, A to Z. Upper and lower case count as the same. */
+export async function getCourts(): Promise<string[]> {
+  const rows = await query(`
+    select distinct on (lower(name)) name from (
+      select name, 0 as place from courts
+      union all select court, 1 from cases where court <> '' and deleted_at is null
+      union all select h.court, 1 from hearings h join cases c on c.id=h.case_id
+        where h.court <> '' and h.deleted_at is null and c.deleted_at is null
+    ) used order by lower(name), place, name`);
+  return rows.map((r) => r.name);
 }
 
 /** What this login may see. For staff the money and the description are taken out here, so they never reach the phone. */

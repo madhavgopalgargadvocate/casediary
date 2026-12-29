@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
 import { DateForm, NextForm, PURPOSES } from './Forms';
-import { Icon } from './ui';
+import { courtNow, CourtPick, inCourt, Pick } from './Filters';
+import { Courts, Icon } from './ui';
 
 type Entry = { c: Case; h: Hearing };
 
@@ -32,8 +33,12 @@ function print(day: string) {
   window.print();
 }
 
-export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onNext, onChanged }: {
+export type DiaryFilter = { court: string; sort: string };
+
+export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, onAdd, onClose, onNext, onChanged }: {
   cases: Case[];
+  filter: DiaryFilter;
+  onFilter: (filter: DiaryFilter) => void;
   picked: string | null;
   send: (change: () => Promise<Result>, done: (id?: number) => void) => Promise<string | null>;
   onPick: (day: string) => void;
@@ -52,14 +57,16 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
   const [hindu, setHindu] = useState<typeof import('@/lib/panchang').hinduDate | null>(null);
   useEffect(() => { import('@/lib/panchang').then((m) => setHindu(() => m.hinduDate), () => {}); }, []);
 
-  const all: Entry[] = cases
+  const court = courtNow(filter.court, useContext(Courts));
+  const every: Entry[] = cases
     .flatMap((c) => c.hearings.map((h) => ({ c, h })))
     .sort((a, b) => a.h.date.localeCompare(b.h.date) || a.h.id - b.h.id);
+  const all = every.filter((e) => inCourt(e.h.court, court));
   const on = (d: string) => all.filter((e) => e.h.date === d);
-  const todays = on(now);
+  const todays = every.filter((e) => e.h.date === now);
   const missed = all.filter((e) => e.h.date < now && !e.h.closed);
   const coming = all.filter((e) => e.h.date > now && !e.h.closed);
-  const next = coming[0];
+  const next = every.find((e) => e.h.date > now && !e.h.closed);
 
   // Weeks start on Sunday, as on printed diaries here.
   const first = `${month}-01`;
@@ -90,10 +97,15 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
     );
   };
 
-  const list = on(day);
+  // The screen, the paper and the WhatsApp list all stand in this order.
+  const byText = (a: string, b: string) => (a && b ? a.localeCompare(b) : a ? -1 : b ? 1 : 0);
+  const byName = (a: Entry, b: Entry) => a.c.name.localeCompare(b.c.name, undefined, { numeric: true, sensitivity: 'base' });
+  const list = on(day).sort((a, b) =>
+    filter.sort === 'az' ? byName(a, b)
+      : filter.sort === 'za' ? byName(b, a)
+        : filter.sort === 'purpose' ? byText(a.h.purpose, b.h.purpose) || byName(a, b)
+          : byText(a.h.court, b.h.court) || byName(a, b));
   const samvat = hindu && list.length > 0 ? hindu(day) : null;
-  // By court on paper, so one court's cases stand together
-  const printed = [...list].sort((a, b) => (a.h.court || '\uffff').localeCompare(b.h.court || '\uffff') || a.c.name.localeCompare(b.c.name));
   return (
     <>
       <section className="hero">
@@ -106,6 +118,13 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
         </p>
       </section>
 
+      {every.length > 0 && (
+        <div className="filters">
+          <CourtPick value={court} onChange={(c) => onFilter({ ...filter, court: c })} />
+          <Pick label="Order" value={filter.sort} onChange={(sort) => onFilter({ ...filter, sort })}
+            options={[['', 'Court A to Z'], ['az', 'Name A to Z'], ['za', 'Name Z to A'], ['purpose', 'Purpose A to Z']]} />
+        </div>
+      )}
       <div className="columns">
       {missed.length > 0 && (
         <section className="block">
@@ -150,7 +169,7 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
           <ul className="rows split">{list.map((e) => row(e, false))}</ul>
         ) : (
           <p className="nothing">
-            No court this day. <button className="when" onClick={onAdd}>{cases.length ? 'Add court date' : 'Add a case first'}</button>
+            {court ? 'No case of this court on this day.' : 'No court this day.'} <button className="when" onClick={onAdd}>{cases.length ? 'Add court date' : 'Add a case first'}</button>
           </p>
         )}
       </section>
@@ -182,7 +201,7 @@ export function Diary({ cases, picked, send, onPick, onOpen, onAdd, onClose, onN
               <tr><th>Next date</th><th>Court</th><th>Party Name</th><th>Purpose</th><th>Last date</th><th>Contact no.</th></tr>
             </thead>
             <tbody>
-              {printed.map((e) => (
+              {list.map((e) => (
                 <tr key={e.h.id}>
                     {/* Empty until the next date is entered, to write in by hand */}
                     <td className="short">{dayMonth(after(e))}</td>

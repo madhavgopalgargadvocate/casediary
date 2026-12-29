@@ -34,6 +34,8 @@ export type Case = {
   mobile2: string;
   mobile3: string;
   caseNo: string;
+  /** Its own, or else the one of its latest court date */
+  court: string;
   /** 16 letters and digits, or empty */
   cnr: string;
   /** Day of the last eCourts check, or null */
@@ -60,4 +62,4 @@ export type Kind = 'case' | 'payment' | 'hearing' | 'file';
 export type Role = 'owner' | 'staff';
 
 export type Done = { ok: true } | { ok: false; error: string };
-export type Result = { ok: true; cases: Case[]; id?: number } | { ok: false; error: string };
+export type Result = { ok: true; cases: Case[]; courts?: string[]; id?: number } | { ok: false; error: string };

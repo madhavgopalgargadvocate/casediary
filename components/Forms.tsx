@@ -1,12 +1,12 @@
 'use client';
 
 import { useContext, useEffect, useState } from 'react';
-import { changePin, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
+import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
 import { findNextDate } from '@/lib/ecourts';
 import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
 import { receiptLink } from '@/lib/share';
 import type { Case, CaseFile, Done, Hearing, Payment, Result } from '@/lib/types';
-import { AmountField, Field, Icon, Sheet, Staff } from './ui';
+import { AmountField, Courts, Field, Icon, Sheet, Staff } from './ui';
 
 /** A random UUID. crypto.randomUUID is missing on plain http, such as a preview over Wi-Fi. */
 export function newKey() {
@@ -65,6 +65,55 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
   );
 }
 
+const NEW_COURT = '+';
+
+/** A court from the list, or a new one typed in, which then joins the list */
+function CourtField({ label, value, onChange }: { label: string; value: string; onChange: (court: string) => void }) {
+  const courts = useContext(Courts);
+  const [typed, setTyped] = useState(false);
+  if (typed || !courts.length)
+    return (
+      <Field label={label} hint={courts.length > 0 && (
+        <button type="button" className="when" onClick={() => { setTyped(false); onChange(''); }}>Choose from the list</button>
+      )}>
+        <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} autoFocus={typed} autoComplete="off" enterKeyHint="done" />
+      </Field>
+    );
+  return (
+    <Field label={label}>
+      <select value={value} onChange={(e) => {
+        const add = e.target.value === NEW_COURT;
+        setTyped(add);
+        onChange(add ? '' : e.target.value);
+      }}>
+        <option value="">Not chosen</option>
+        {value && !courts.includes(value) && <option value={value}>{value}</option>}
+        {courts.map((c) => <option key={c} value={c}>{c}</option>)}
+        <option value={NEW_COURT}>Add a new court…</option>
+      </select>
+    </Field>
+  );
+}
+
+/** One court of the list in Settings */
+export function CourtSheet({ court, used, send, onClose, onDelete, onSaved }: Common & {
+  /** Null for a new one */
+  court: string | null;
+  used: number;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(court ?? '');
+  return (
+    <Sheet title={court === null ? 'New court' : 'Edit court'} onClose={onClose}
+      onSave={async () => (name.trim() ? send(() => saveCourt(court, name), onSaved) : 'Enter the court name.')}>
+      <Field label="Court name" hint={used > 0 && `Used by ${used} ${used === 1 ? 'case' : 'cases'}. A new name changes there too.`}>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus autoComplete="off" enterKeyHint="done" />
+      </Field>
+      {court !== null && !used && <DeleteButton onClick={onDelete}>Remove from the list</DeleteButton>}
+    </Sheet>
+  );
+}
+
 /** "Rahul Versus Ankur" -> ["Rahul", "Ankur"]. A name without a "V/S" is one party. */
 function parties(name: string): [string, string] {
   const m = name.match(/^(.*?\S)\s+(?:v(?:ersu)?s\.?|v\/s\.?|v\.)\s+(\S.*)$/i);
@@ -79,6 +128,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
   const [second, setSecond] = useState(was[1]);
   const [total, setTotal] = useState(item?.total ? amountText(item.total) : '');
   const [date, setDate] = useState(item?.date ?? today());
+  const [court, setCourt] = useState(item?.court ?? '');
   const [description, setDescription] = useState(item?.description ?? '');
   const [clientName, setClientName] = useState(item?.clientName ?? '');
   const [mobile, setMobile] = useState(item ? showMobile(item.mobile) : '');
@@ -96,7 +146,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr }), onSaved);
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court }), onSaved);
   }
 
   return (
@@ -121,6 +171,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
       <Field label="Date" hint={date > today() && date !== item?.date ? 'Also goes in the Diary as a court date.' : undefined}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
+      <CourtField label="Court (optional)" value={court} onChange={setCourt} />
       {!staff && (
         <Field label="Description (optional)">
           <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
@@ -307,9 +358,7 @@ export function DateForm({ of, item, send, onSaved }: Pick<Common, 'send'> & { o
 
   return (
     <form className="next-form" data-typed={changed ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Court date: ${of.name}`}>
-      <Field label="Court">
-        <input value={court} onChange={(e) => setCourt(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
-      </Field>
+      <CourtField label="Court" value={court} onChange={setCourt} />
       <Field label="Date of hearing">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
@@ -333,7 +382,7 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
   const [key] = useState(newKey);
   const [caseId, setCaseId] = useState(of?.id ?? 0);
   const [date, setDate] = useState(item?.date ?? day ?? '');
-  const [court, setCourt] = useState(item?.court ?? of?.hearings[0]?.court ?? '');
+  const [court, setCourt] = useState(item?.court ?? of?.court ?? '');
   const [purpose, setPurpose] = useState(item?.purpose ?? '');
   const [outcome, setOutcome] = useState(item?.outcome ?? '');
   const [pasted, setPasted] = useState('');
@@ -354,7 +403,7 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
           <select value={caseId} onChange={(e) => {
             const id = Number(e.target.value);
             setCaseId(id);
-            setCourt(cases.find((c) => c.id === id)?.hearings[0]?.court ?? '');
+            setCourt(cases.find((c) => c.id === id)?.court ?? '');
           }}>
             <option value={0}>Choose a case</option>
             {cases.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -376,9 +425,7 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
       <Field label="Court date" hint={date && <DayHint day={date} cases={cases} except={item?.id} />}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label="Court (optional)">
-        <input value={court} onChange={(e) => setCourt(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
-      </Field>
+      <CourtField key={caseId} label="Court (optional)" value={court} onChange={setCourt} />
       <PurposeField label="Purpose (optional)" value={purpose} onChange={setPurpose} />
       {item?.closed && (
         <Field label="What happened">

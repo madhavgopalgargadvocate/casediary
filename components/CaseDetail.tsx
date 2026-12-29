@@ -40,7 +40,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
     <>
       <section className="hero">
         <h1>{c.name}</h1>
-        <p className="soft">No. {c.id} · {niceDate(c.date)}</p>
+        <p className="soft">No. {c.id} · {niceDate(c.date)}{c.court && ` · ${c.court}`}</p>
         {!staff && !c.total && (
           <>
             <button className="button enter" onClick={on.onEdit}>Enter the amount</button>

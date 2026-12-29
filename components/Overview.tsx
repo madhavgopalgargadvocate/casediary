@@ -4,7 +4,8 @@ import { useContext, useState } from 'react';
 import { addDays, daysBetween, inWords, lastMonths, monthName, niceDate, promiseWhen, rupees, shortRupees, today } from '@/lib/format';
 import { reminderLink } from '@/lib/share';
 import type { Case } from '@/lib/types';
-import { HeroAmount, HideAmounts, Icon, Meter, Money } from './ui';
+import { courtNow, CourtPick, inCourt } from './Filters';
+import { Courts, HeroAmount, HideAmounts, Icon, Meter, Money } from './ui';
 
 const days = (n: number) => (n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`);
 
@@ -39,8 +40,10 @@ function CaseRows({ cases, owner, upi, onOpen, line }: {
   );
 }
 
-export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: string; upi: string; onOpen: (id: number) => void }) {
+export function Overview({ cases: all, court: picking, onCourt, owner, upi, onOpen }: { cases: Case[]; court: string; onCourt: (court: string) => void; owner: string; upi: string; onOpen: (id: number) => void }) {
   const hidden = useContext(HideAmounts);
+  const court = courtNow(picking, useContext(Courts));
+  const cases = all.filter((c) => inCourt(c.court, court));
   const now = today();
   const months = lastMonths(now, 6);
   const [picked, setPicked] = useState<string | null>(null);
@@ -87,6 +90,7 @@ export function Overview({ cases, owner, upi, onOpen }: { cases: Case[]; owner: 
         <p className="soft"><Money value={received} /> received of <Money value={total} /></p>
       </section>
 
+      {all.length > 0 && <div className="filters"><CourtPick value={court} onChange={onCourt} /></div>}
       <div className="columns">
       {blank.length > 0 && (
         <section className="block">

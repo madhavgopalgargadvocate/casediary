@@ -935,6 +935,123 @@ try {
   }
   check('laptop: menu at the side, works inside a case, every screen fits', side && wide.every(Boolean), `${side} ${wide}`);
 
+  // The list of courts, and the filters
+  {
+    const settle = () => page.waitForFunction(() => !document.querySelector('dialog'));
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.goto(URL + '/?tab=settings');
+    const addCourt = async (name) => { await tap('Add court', 'main'); await type('Court name', name); await tap('Save', 'dialog'); };
+    await addCourt('Tis Hazari');
+    await settle();
+    await sees('Tis Hazari');
+    check('a court is added in Settings', (await block('Courts')).includes('Tis Hazari'));
+    await shot('47-courts');
+    check('courts fit the screen', await fits());
+    await addCourt('tis hazari');
+    await settle();
+    check('the same court is not listed twice', (await block('Courts')).toLowerCase().split('tis hazari').length === 2);
+    await tap('District Court, Room 7', 'main');
+    await page.waitForSelector('dialog');
+    check('a court in use cannot be removed', !(await page.$eval('dialog', (e) => e.innerText)).includes('Remove from the list'));
+    await setIn('Court name', 'Commercial Court');
+    await tap('Save', 'dialog');
+    check('two courts cannot get the same name', await sees('This court is already in the list.'));
+    await tap('Cancel', 'dialog');
+    await settle();
+    await tap('Tis Hazari', 'main');
+    await page.waitForSelector('dialog');
+    await setIn('Court name', 'Saket Court');
+    await tap('Save', 'dialog');
+    await settle();
+    check('a court can be renamed', (await block('Courts')).includes('Saket Court') && !(await block('Courts')).includes('Tis Hazari'));
+
+    // Chosen in a new case, whose later date goes to the diary with it
+    await page.goto(URL);
+    await page.click('.add');
+    await page.waitForSelector('dialog');
+    await type('First party', 'Aaa Filter');
+    const listed = await page.$$eval('dialog select option', (l) => l.map((o) => o.text));
+    check('the case form lists the courts', listed.includes('Saket Court') && listed.at(-1).startsWith('Add a new court'), listed.join());
+    await (await field('Court (optional)')).select('Saket Court');
+    await setIn('Date', until(3));
+    await tap('Save', 'dialog');
+    await sees('Case saved');
+    await settle();
+    check('the case and its court date have the court', (await page.$eval('.hero', (e) => e.innerText)).includes('Saket Court') && (await block('Court dates')).includes('Saket Court'));
+
+    // Cases
+    await page.goto(URL);
+    const names = () => page.$$eval('.ledger strong', (l) => l.map((e) => e.innerText));
+    const allCases = await names();
+    check('filters are folded on a phone', !(await page.$eval('.filters', (e) => e.getClientRects().length)));
+    await page.click('.filter');
+    const choose = (label, value) => page.select(`main select[aria-label="${label}"]`, value);
+    await choose('Court', 'Saket Court');
+    check('cases by court', (await names()).join() === 'Aaa Filter' && (await body()).includes(`1 of ${allCases.length} cases`), (await names()).join());
+    await shot('48-filters-phone');
+    check('filters fit a phone', await fits());
+    await choose('Court', '');
+    await choose('Court date', '7');
+    const week = await names();
+    check('cases by coming date', week.includes('Aaa Filter') && week.length < allCases.length, week.join());
+    await choose('Court date', 'range');
+    const setRange = (n, day) => page.$$eval('.range input', (l, n, day) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(l[n], day); l[n].dispatchEvent(new Event('input', { bubbles: true })); }, n, day);
+    await setRange(0, until(3)); await setRange(1, until(3));
+    await page.waitForFunction(() => document.querySelectorAll('.ledger li').length === 1);
+    check('cases between two dates', (await names()).join() === 'Aaa Filter');
+    check('the date boxes fit a phone', await fits());
+    await tap('Clear filters', 'main');
+    check('filters clear', (await names()).length === allCases.length);
+    await choose('Order', 'az');
+    const az = await names();
+    check('cases A to Z', az[0] === 'Aaa Filter' && az.join('|') === [...az].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).join('|'), az.join('|'));
+    await choose('Order', 'za');
+    check('cases Z to A', (await names()).join('|') === [...az].reverse().join('|'));
+    await choose('Order', '');
+    await choose('Amount', 'cleared');
+    check('cases that are cleared', (await names()).includes('Verma Family Settlement') && (await page.$$('.ledger .owed')).length === 0);
+
+    // Overview and diary
+    await page.goto(URL + '/?tab=overview');
+    const sumAll = await total();
+    await choose('Court', 'Commercial Court');
+    check('overview by court', (await total()) !== sumAll && (await page.$eval('main', (e) => e.innerText)).includes('Mehta') && !(await page.$eval('main', (e) => e.innerText)).includes('Bansal'), `${sumAll} ${await total()}`);
+    await page.goto(URL + '/?tab=diary');
+    const marks = () => page.$$eval('.days i', (l) => l.reduce((a, e) => a + Number(e.innerText), 0));
+    const marksAll = await marks();
+    const paperRows = () => page.$$eval('.printout tbody tr', (l) => l.map((e) => e.children[2].textContent));
+    const paperAll = await paperRows();
+    await choose('Order', 'za');
+    check('diary and paper Z to A', paperAll.length > 1 && (await paperRows()).join('|') === [...paperAll].sort((a, b) => b.localeCompare(a)).join('|'), (await paperRows()).join('|'));
+    await choose('Court', 'District Court, Room 4');
+    check('diary and paper by court', (await paperRows()).join() === 'Sharma Property Dispute' && (await marks()) < marksAll, `${await paperRows()} ${await marks()} ${marksAll}`);
+    await shot('49-diary-filter');
+    const across = [];
+    for (const width of [320, 390, 768, 1000, 1366, 1920]) for (const tab of ['cases', 'diary', 'overview', 'settings']) {
+      await page.setViewport({ width, height: 800 });
+      await page.goto(`${URL}/?tab=${tab}`);
+      across.push(await fits());
+    }
+    check('filters and courts fit every width', across.every(Boolean), across.join());
+    await page.setViewport({ width: 1366, height: 800 });
+    await page.goto(URL);
+    check('a laptop shows the filters at once', !!(await page.$eval('.filters', (e) => e.getClientRects().length)));
+    await shot('50-filters-laptop');
+
+    // Unused again after its only case is gone
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.goto(URL);
+    await tap('Aaa Filter', 'main');
+    await tap('Delete', '.actions');
+    await page.click('.confirm .button');
+    await sees('Case deleted');
+    await page.goto(URL + '/?tab=settings');
+    await tap('Saket Court', 'main');
+    await tap('Remove from the list', 'dialog');
+    await sees('Court removed');
+    check('an unused court can be removed', !(await block('Courts')).includes('Saket Court'));
+  }
+
   // Two parties, joined as one name
   {
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -1084,7 +1201,7 @@ try {
   await pickDay(until(20));
   const coming20 = '.next-form[aria-label="Court date: Sharma Property Dispute"]';
   await page.waitForSelector(coming20);
-  const boxes = () => page.$$eval(coming20 + ' input', (l) => l.map((e) => e.value));
+  const boxes = () => page.$$eval(coming20 + ' :is(input, select)', (l) => l.map((e) => e.value));
   check('a coming date has its court, date and purpose in the list', (await boxes()).join('|') === `District Court, Room 4|${until(20)}|Final hearing`, (await boxes()).join('|'));
   const fill = (n, value) => page.$$eval(coming20 + ' input', (l, n, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(l[n], value); l[n].dispatchEvent(new Event('input', { bubbles: true })); }, n, value);
   await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
@@ -1099,14 +1216,16 @@ try {
   await page.setViewport({ width: 1366, height: 800 });
   await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
   await shot('45-coming-laptop');
+  await page.select(coming20 + ' select', '+');
+  await page.waitForFunction((q) => document.querySelectorAll(q + ' input').length === 3, {}, coming20);
   await fill(0, 'MJM');
   await fill(2, 'Order');
-  await page.click(coming20 + ' button');
+  await page.click(coming20 + ' .button');
   check('court and purpose of a coming date are saved', await sees('MJM · Order'));
   const last = await page.$$eval('.printout tbody tr', (l) => l.map((e) => [...e.children].map((d) => d.textContent)).find((x) => x[2].startsWith('Sharma')));
   check('paper shows the last date of hearing, and leaves the next one empty', last[0] === '' && last[1] === 'MJM' && last[4] === dm(until(0)), last.join('|'));
-  await fill(1, until(22));
-  await page.click(coming20 + ' button');
+  await fill(0, until(22)); // the court is a list again
+  await page.click(coming20 + ' .button');
   check('a coming date can be moved', await sees('Moved to '));
   await pickDay(until(22));
   await page.waitForSelector(coming20);

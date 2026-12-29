@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { casesFor, getCases, getDeleted } from '@/lib/data';
+import { casesFor, getCases, getCourts, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
 import { cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, takeEcourtsDate } from '@/lib/ecourtsindia';
@@ -46,7 +46,8 @@ async function run(change?: () => Promise<number | void>, allow: Role = 'owner')
   if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    return { ok: true, cases: await casesFor(role), id };
+    const [cases, courts] = await Promise.all([casesFor(role), getCourts()]);
+    return { ok: true, cases, courts, id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     console.error(error);
@@ -63,8 +64,44 @@ export async function refresh() {
   return run(undefined, 'staff');
 }
 
+/** The court as it is written in the list. A new one is added to the list. */
+async function courtName(v: unknown) {
+  const name = text(v, 200).replace(/\s+/g, ' ');
+  if (!name) return '';
+  await query('insert into courts (name) values ($1) on conflict do nothing', [name]);
+  return (await query('select name from courts where lower(name)=lower($1)', [name]))[0].name as string;
+}
+
+/** Adds a court to the list, or renames one everywhere it is used. */
+export async function saveCourt(old: string | null, name: string) {
+  return run(async () => {
+    const to = text(name, 200).replace(/\s+/g, ' ');
+    if (!to) throw new Invalid('Enter the court name.');
+    if (old === null) return void (await courtName(to));
+    const from = text(old, 200);
+    const same = from.toLowerCase() === to.toLowerCase();
+    if (!same && (await getCourts()).some((c) => c.toLowerCase() === to.toLowerCase()))
+      throw new Invalid('This court is already in the list.');
+    await query(
+      `with listed as (update courts set name=$2 where lower(name)=lower($1) returning id),
+         added as (insert into courts (name) select $2::text where not exists (select 1 from listed)),
+         onCases as (update cases set court=$2 where lower(court)=lower($1))
+       update hearings set court=$2 where lower(court)=lower($1)`,
+      [from, to],
+    );
+  });
+}
+
+export async function removeCourt(name: string) {
+  return run(async () => {
+    if ((await getCases()).some((c) => [c, ...c.hearings].some((x) => x.court.toLowerCase() === text(name, 200).toLowerCase())))
+      throw new Invalid('This court is used by a case, so it stays in the list.');
+    await query('delete from courts where lower(name)=lower($1)', [text(name, 200)]);
+  });
+}
+
 type CaseInput = { id?: number; key: string; name: string; date: string; /** Null when it is not known yet */ total: number | null;
-  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string };
+  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string; court: string };
 
 export async function saveCase(input: CaseInput) {
   return run(async () => {
@@ -85,18 +122,21 @@ export async function saveCase(input: CaseInput) {
       name, date(input.date), staff ? null : input.total === null ? 0 : amount(input.total, 'total amount'), staff ? null : text(input.description, 10000),
       text(input.clientName, 200), mobile, text(input.caseNo, 100), cnr,
     ];
+    // Missing only from an app left open since before an update
+    const court = input.court === undefined ? null : await courtName(input.court);
     const now = today();
     // A case date that is still to come also goes in the Diary, marked 'case'. When the case date
     // changes, that entry follows it, until it is closed or its own date is changed.
-    if (input.id !== undefined)
-      return found(
+    if (input.id !== undefined) {
+      const before = (await getCases()).find((c) => c.id === input.id)?.court ?? '';
+      const id = found(
         await query(
           `with old as (
              select id, case_date from cases where id=$9 and deleted_at is null
            ), saved as (
              update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount),
                description=coalesce($4::text, description),
-               client_name=$5, client_mobile=$6, client_mobile2=$11, client_mobile3=$12, case_no=$7, cnr=$8,
+               client_name=$5, client_mobile=$6, client_mobile2=$11, client_mobile3=$12, court=coalesce($13::text, court), case_no=$7, cnr=$8,
                ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
                ecourts_next=case when cnr=$8 then ecourts_next end,
                ecourts_purpose=case when cnr=$8 then ecourts_purpose else '' end,
@@ -113,13 +153,22 @@ export async function saveCase(input: CaseInput) {
                deleted_at=case when w.entry then null else now() end
              from wanted w where h.case_id=w.id and h.source='case' and not h.closed and h.deleted_at is null returning h.id
            ), added as (
-             insert into hearings (client_key, case_id, hearing_date, source)
-             select gen_random_uuid(), id, $2::date, 'case' from wanted where entry and not exists (select 1 from followed)
+             insert into hearings (client_key, case_id, hearing_date, court, source)
+             select gen_random_uuid(), id, $2::date, coalesce($13::text, ''), 'case' from wanted where entry and not exists (select 1 from followed)
            )
            select id from saved`,
-          [...values, whole(input.id), now, mobile2, mobile3],
+          [...values, whole(input.id), now, mobile2, mobile3, court],
         ),
       );
+      // Its coming dates go along to the new court, unless one was set apart.
+      if (court && court !== before)
+        await query(
+          `update hearings set court=$1, updated_at=now()
+           where case_id=$2 and not closed and deleted_at is null and hearing_date >= $3::date and court in ('', $4)`,
+          [court, id, now, before],
+        );
+      return id;
+    }
     // The key makes a retry on a weak signal return the same case, not a second one.
     const k = key(input.key);
     const existing = await query('select id from cases where client_key=$1', [k]);
@@ -127,16 +176,16 @@ export async function saveCase(input: CaseInput) {
     return found(
       await query(
         `with made as (
-           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key, client_mobile2, client_mobile3)
-           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid,$11,$12)
+           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key, client_mobile2, client_mobile3, court)
+           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid,$11,$12,coalesce($13::text, ''))
            on conflict (client_key) do update set client_key=excluded.client_key returning id
          ), added as (
-           insert into hearings (client_key, case_id, hearing_date, source)
-           select $9::uuid, id, $2::date, 'case' from made where $2::date > $10::date
+           insert into hearings (client_key, case_id, hearing_date, court, source)
+           select $9::uuid, id, $2::date, coalesce($13::text, ''), 'case' from made where $2::date > $10::date
            on conflict (client_key) do nothing
          )
          select id from made`,
-        [...values, k, now, mobile2, mobile3],
+        [...values, k, now, mobile2, mobile3, court],
       ),
     );
   }, 'staff');
@@ -197,9 +246,10 @@ type HearingInput = {
 
 export async function saveHearing(input: HearingInput) {
   return run(async () => {
-    const values = [date(input.date), text(input.court, 200), text(input.purpose, 200)];
-    if (input.id !== undefined)
-      return found(
+    const court = await courtName(input.court);
+    const values = [date(input.date), court, text(input.purpose, 200)];
+    const id = input.id !== undefined
+      ? found(
         await query(
           `update hearings set hearing_date=$1::date, court=$2, purpose=$3,
              outcome=case when closed then $4::text else outcome end,
@@ -207,8 +257,8 @@ export async function saveHearing(input: HearingInput) {
            where id=$5 and deleted_at is null returning id`,
           [...values, text(input.outcome, 2000), whole(input.id)],
         ),
-      );
-    return found(
+      )
+      : found(
       await query(
         `insert into hearings (hearing_date, court, purpose, client_key, case_id)
          select $1::date,$2::text,$3::text,$4::uuid,id from cases where id=$5 and deleted_at is null
@@ -216,6 +266,14 @@ export async function saveHearing(input: HearingInput) {
         [...values, key(input.key), whole(input.caseId)],
       ),
     );
+    // The case stands in the court of its latest date.
+    if (court)
+      await query(
+        `update cases c set court=$1 from hearings h where h.id=$2 and c.id=h.case_id and not exists (
+           select 1 from hearings l where l.case_id=c.id and l.hearing_date > h.hearing_date and l.court <> '' and l.deleted_at is null)`,
+        [court, id],
+      );
+    return id;
   }, 'staff');
 }
 

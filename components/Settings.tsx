@@ -3,13 +3,20 @@
 import { useContext, useEffect, useState } from 'react';
 import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo, staffAccess } from '@/app/actions';
 import { fileSize } from '@/lib/format';
-import type { Deleted, Result } from '@/lib/types';
+import type { Case, Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
-import { Icon, Staff } from './ui';
+import { Courts, Icon, Staff } from './ui';
 
 export { keepAlerts };
 
-export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+/** How many cases stand in this court or had a date there */
+export const usedBy = (cases: Case[], court: string) =>
+  cases.filter((c) => [c, ...c.hearings].some((x) => x.court.toLowerCase() === court.toLowerCase())).length;
+
+export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+  cases: Case[];
+  /** Opens one court of the list, or a new one */
+  onCourt: (court: string | null) => void;
   /** Null until there is a staff PIN */
   staffOn: boolean | null;
   onStaffOn: (on: boolean) => void;
@@ -26,6 +33,7 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
   onAsked: () => void;
 }) {
   const staff = useContext(Staff);
+  const courts = useContext(Courts);
   const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
   const deleted = info?.deleted;
@@ -131,6 +139,23 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
           <li><button onClick={() => onOpen('name')}><span><b>Name</b><small>{owner || 'Not set'}</small></span><Icon name="edit" size={18} /></button></li>
           <li><button onClick={() => onOpen('upi')}><span><b>UPI ID</b><small>{upi || 'Add it to show a payment QR code'}</small></span><Icon name="edit" size={18} /></button></li>
         </ul>
+      </section>
+
+      <section className="block">
+        <div className="heading">
+          <h2>Courts</h2>
+          <button className="chip" onClick={() => onCourt(null)}><Icon name="plus" size={18} />Add court</button>
+        </div>
+        {courts.length ? (
+          <ul className="rows">
+            {courts.map((c) => {
+              const n = usedBy(cases, c);
+              return <li key={c}><button onClick={() => onCourt(c)}><span><b>{c}</b><small>{n ? `${n} ${n === 1 ? 'case' : 'cases'}` : 'No case yet'}</small></span><Icon name="edit" size={18} /></button></li>;
+            })}
+          </ul>
+        ) : (
+          <p className="soft">Add your courts once. Then choose one from the list in every case and court date.</p>
+        )}
       </section>
 
       <Alerts alertKey={alertKey} say={say} />

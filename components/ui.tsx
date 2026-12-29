@@ -7,6 +7,9 @@ export const HideAmounts = createContext(false);
 /** Signed in as staff. The server has already left the money out, so this only tidies the screens. */
 export const Staff = createContext(false);
 
+/** The courts to choose from, A to Z */
+export const Courts = createContext<string[]>([]);
+
 export function Money({ value }: { value: number }) {
   return useContext(HideAmounts) ? (
     <span className="money" aria-label="Amount hidden">₹&#8202;•••••</span>
@@ -40,6 +43,7 @@ const paths = {
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
   eyeOff: 'M4 4l16 16M9.9 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.6M6.3 7.5A15.6 15.6 0 0 0 2.5 12S6 18.5 12 18.5a9.300 9.300 0 0 0 4.600-1.200',
   cases: 'M5 4h14v16H5zM9 4v16M12 9h4M12 13h4',
+  filter: 'M4 6h16M7 12h10M10 18h4',
   overview: 'M5 20v-7M12 20V5M19 20v-10',
   check: 'M5 12.500l4.500 4.500L19 7.500',
   chat: 'M4 20l1.300-4A8 8 0 1 1 8.200 18.800z',
