@@ -18,16 +18,16 @@ const courtDates = (cases: Case[]): Row[] => [
 
 function payments(cases: Case[]) {
   const rows: Row[] = [
-    ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Promised date', 'Payment date', 'Payment amount', 'Payment note', 'Client', 'Mobile', 'Case no.', 'CNR'],
+    ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Promised date', 'Payment date', 'Payment amount', 'Payment note', 'Client', 'Mobile', 'Mobile 2', 'Mobile 3', 'Case no.', 'CNR'],
   ];
   for (const c of [...cases].reverse()) {
     const start = [c.id, c.name, c.date, c.total || '', c.received, c.total ? c.pending : '', c.description, c.promised ?? ''];
     const payments = [...c.payments].reverse();
-    const client = [c.clientName, showMobile(c.mobile), c.caseNo, c.cnr];
+    const client = [c.clientName, showMobile(c.mobile), showMobile(c.mobile2), showMobile(c.mobile3), c.caseNo, c.cnr];
     if (!payments.length) rows.push([...start, '', '', '', ...client]);
     // Case totals sit on the first line only, so adding up a column in Excel stays correct.
     payments.forEach((p, i) =>
-      rows.push([...(i ? [c.id, c.name, '', '', '', '', '', ''] : start), p.date, p.amount, p.note, ...(i ? ['', '', '', ''] : client)]),
+      rows.push([...(i ? [c.id, c.name, '', '', '', '', '', ''] : start), p.date, p.amount, p.note, ...(i ? client.map(() => '') : client)]),
     );
   }
   return rows;

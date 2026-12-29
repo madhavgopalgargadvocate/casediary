@@ -34,6 +34,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState(false);
   const other = c.ecourtsNext && c.ecourtsNext >= now && !c.hearings.some((h) => h.date === c.ecourtsNext) ? c.ecourtsNext : null;
+  const mobiles = [c.mobile, c.mobile2, c.mobile3].filter(Boolean);
   const hasDetails = !!(c.clientName || c.mobile || c.caseNo || c.cnr);
   return (
     <>
@@ -95,15 +96,16 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
               {(c.clientName || c.mobile) && (
                 <li>
                   <button onClick={on.onEditDetails}>
-                    <span><b>{c.clientName || 'Client'}</b><small>{showMobile(c.mobile) || 'Mobile not added'}</small></span>
+                    <span><b>{c.clientName || 'Client'}</b>{mobiles.length < 2 && <small>{showMobile(c.mobile) || 'Mobile not added'}</small>}</span>
                     <span className="end"><Icon name="edit" size={18} /></span>
                   </button>
-                  {c.mobile && (
-                    <div className="chips row-chips">
-                      <a className="chip" href={`tel:+${c.mobile}`}><Icon name="phone" size={18} />Call</a>
-                      <a className="chip" href={`https://wa.me/${c.mobile}`} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Chat</a>
+                  {mobiles.map((m) => (
+                    <div key={m} className="chips row-chips">
+                      {mobiles.length > 1 && <span className="number">{showMobile(m)}</span>}
+                      <a className="chip" href={`tel:+${m}`}><Icon name="phone" size={18} />Call</a>
+                      <a className="chip" href={`https://wa.me/${m}`} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Chat</a>
                     </div>
-                  )}
+                  ))}
                 </li>
               )}
               {(c.caseNo || c.cnr) && (

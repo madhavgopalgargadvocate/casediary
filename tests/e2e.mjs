@@ -357,7 +357,7 @@ try {
   const pendingSum = lines.reduce((s, l) => s + (l[5] === '""' ? 0 : Number(l[5])), 0);
   const shown = Number((await total()).replace(/[₹,]/g, ''));
   check('overview total equals the export', shown === pendingSum && shown > 0, `${shown} vs ${pendingSum}`);
-  check('export has promised dates', csv.includes(`"${until(1)}"`) && lines.every((l) => l.length === 15));
+  check('export has promised dates', csv.includes(`"${until(1)}"`) && lines.every((l) => l.length === 17));
   check('export blocks formulas', csv.includes(`"'=1+1 note"`));
   await page.evaluate(() => scrollTo(0, 620));
   await shot('7-overview-lower');
@@ -930,6 +930,44 @@ try {
   }
   check('laptop: menu at the side, works inside a case, every screen fits', side && wide.every(Boolean), `${side} ${wide}`);
 
+  // Up to three mobile numbers. The first is the one on paper.
+  {
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.goto(URL);
+  await tap('Sharma Property Dispute', 'main');
+  await tap('Edit', 'header');
+  await page.waitForSelector('dialog');
+  await page.$eval('dialog details', (e) => { e.open = true; });
+  await setIn('Second mobile (optional)', '12345');
+  await tap('Save', 'dialog');
+  check('a wrong second mobile is refused', await sees('Check the second mobile number.'));
+  await setIn('Client mobile', '');
+  await setIn('Second mobile (optional)', '94657 12345');
+  await setIn('Third mobile (optional)', '+91 94657 12346');
+  await tap('Save', 'dialog');
+  await sees('Case saved');
+  await tap('Edit', 'header');
+  await page.waitForSelector('dialog');
+  const kept = await Promise.all(['Client mobile', 'Second mobile (optional)', 'Third mobile (optional)'].map(async (l) => (await field(l)).evaluate((e) => e.value)));
+  check('an empty first mobile is filled from the next', kept.join() === '94657 12345,94657 12346,', kept.join());
+  await setIn('Third mobile (optional)', '9465712347');
+  await tap('Save', 'dialog');
+  await sees('94657 12347');
+  await page.waitForFunction(() => !document.querySelector('dialog'));
+  const calls = await page.$$eval('a[href^="tel:"]', (l) => l.map((a) => a.getAttribute('href')));
+  const chats = await page.$$eval('a[href^="https://wa.me/9194657"]', (l) => l.map((a) => a.getAttribute('href')));
+  check('each of three mobiles has Call and Chat', calls.join() === 'tel:+919465712345,tel:+919465712346,tel:+919465712347' && ['5', '6', '7'].every((n) => chats.includes(`https://wa.me/91946571234${n}`)), `${calls} ${chats}`);
+  await page.$eval('a[href^="tel:"]', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('43-mobiles');
+  const roomy = [];
+  for (const width of [320, 390, 1000, 1366]) { await page.setViewport({ width, height: 800 }); roomy.push(await fits()); }
+  check('three mobiles fit every width', roomy.every(Boolean), roomy.join());
+  await page.goto(URL);
+  await page.type('.search input', '9465712347');
+  await page.waitForFunction(() => document.querySelectorAll('.ledger li').length === 1);
+  check('search finds the third mobile', (await body()).includes('Sharma Property Dispute'));
+  }
+
   // Next date and purpose typed in the diary itself, and the day on paper
   {
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -983,7 +1021,7 @@ try {
     alone: ['.topbar', '.tabbar', '.hero', '.columns'].every((q) => !document.querySelector(q)?.getClientRects().length),
     ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
   check('paper has court, case, purpose and next date', paper.heads.join() === ',Court name,Case name,Purpose,Next date of hearing,Contact no.' && paper.first === '' && paper.rows >= 2 && paper.alone && paper.text.includes('Final hearing') && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
-  check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.some(Boolean) && paper.contacts.some((c) => /\d{5}/.test(c)) && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
+  check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.some(Boolean) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
   const top = await page.$eval('.printout h1', (e) => [e.innerText, getComputedStyle(e).textAlign]);
   check('paper is headed by the full date alone, in the centre', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(top[0]) && top[1] === 'center' && !/Case Diary|Ankur Garg/.test(paper.text), `${top} ${paper.text}`);
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);

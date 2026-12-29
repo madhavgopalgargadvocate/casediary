@@ -10,7 +10,7 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
   const [search, setSearch] = useState('');
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = cases.filter((c) => {
-    const text = `${c.id} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.caseNo} ${c.cnr}`.toLowerCase();
+    const text = `${c.id} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.caseNo} ${c.cnr}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
 

@@ -74,6 +74,8 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
   const [description, setDescription] = useState(item?.description ?? '');
   const [clientName, setClientName] = useState(item?.clientName ?? '');
   const [mobile, setMobile] = useState(item ? showMobile(item.mobile) : '');
+  const [mobile2, setMobile2] = useState(item ? showMobile(item.mobile2) : '');
+  const [mobile3, setMobile3] = useState(item ? showMobile(item.mobile3) : '');
   const [caseNo, setCaseNo] = useState(item?.caseNo ?? '');
   const [cnr, setCnr] = useState(item?.cnr ?? '');
   const [showMore] = useState(more || !!(item?.clientName || item?.mobile || item?.caseNo || item?.cnr));
@@ -83,7 +85,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, caseNo, cnr }), onSaved);
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr }), onSaved);
   }
 
   return (
@@ -107,8 +109,14 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
         <Field label="Client name">
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
-        <Field label="Client mobile" hint="WhatsApp messages then open in this client’s chat.">
+        <Field label="Client mobile" hint="WhatsApp messages and the printed diary use this number.">
           <input type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={30} autoComplete="off" />
+        </Field>
+        <Field label="Second mobile (optional)">
+          <input type="tel" inputMode="tel" value={mobile2} onChange={(e) => setMobile2(e.target.value)} maxLength={30} autoComplete="off" />
+        </Field>
+        <Field label="Third mobile (optional)">
+          <input type="tel" inputMode="tel" value={mobile3} onChange={(e) => setMobile3(e.target.value)} maxLength={30} autoComplete="off" />
         </Field>
         <Field label="Case no.">
           <input value={caseNo} onChange={(e) => setCaseNo(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />

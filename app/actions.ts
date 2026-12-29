@@ -64,14 +64,19 @@ export async function refresh() {
 }
 
 type CaseInput = { id?: number; key: string; name: string; date: string; /** Null when it is not known yet */ total: number | null;
-  description: string; clientName: string; mobile: string; caseNo: string; cnr: string };
+  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string };
 
 export async function saveCase(input: CaseInput) {
   return run(async () => {
     const name = text(input.name, 200);
     if (!name) throw new Invalid('Enter the case name.');
-    const mobile = cleanMobile(text(input.mobile, 30));
-    if (mobile === null) throw new Invalid('Check the mobile number. It needs 10 digits.');
+    const typed = [input.mobile, input.mobile2, input.mobile3].map((m, i) => {
+      const clean = cleanMobile(text(m, 30));
+      if (clean === null) throw new Invalid(`Check the ${['', 'second ', 'third '][i]}mobile number. It needs 10 digits.`);
+      return clean;
+    });
+    // No gaps and no repeats, so the first number is always there to print and to message.
+    const [mobile = '', mobile2 = '', mobile3 = ''] = [...new Set(typed.filter(Boolean))];
     const cnr = cleanCnr(text(input.cnr, 40));
     if (cnr === null) throw new Invalid('Check the CNR number. It has 16 letters and digits.');
     const staff = (await getRole()) !== 'owner';
@@ -91,7 +96,7 @@ export async function saveCase(input: CaseInput) {
            ), saved as (
              update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount),
                description=coalesce($4::text, description),
-               client_name=$5, client_mobile=$6, case_no=$7, cnr=$8,
+               client_name=$5, client_mobile=$6, client_mobile2=$11, client_mobile3=$12, case_no=$7, cnr=$8,
                ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
                ecourts_next=case when cnr=$8 then ecourts_next end,
                ecourts_purpose=case when cnr=$8 then ecourts_purpose else '' end,
@@ -112,7 +117,7 @@ export async function saveCase(input: CaseInput) {
              select gen_random_uuid(), id, $2::date, 'case' from wanted where entry and not exists (select 1 from followed)
            )
            select id from saved`,
-          [...values, whole(input.id), now],
+          [...values, whole(input.id), now, mobile2, mobile3],
         ),
       );
     // The key makes a retry on a weak signal return the same case, not a second one.
@@ -122,8 +127,8 @@ export async function saveCase(input: CaseInput) {
     return found(
       await query(
         `with made as (
-           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key)
-           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid)
+           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key, client_mobile2, client_mobile3)
+           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid,$11,$12)
            on conflict (client_key) do update set client_key=excluded.client_key returning id
          ), added as (
            insert into hearings (client_key, case_id, hearing_date, source)
@@ -131,7 +136,7 @@ export async function saveCase(input: CaseInput) {
            on conflict (client_key) do nothing
          )
          select id from made`,
-        [...values, k, now],
+        [...values, k, now, mobile2, mobile3],
       ),
     );
   }, 'staff');

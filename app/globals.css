@@ -162,6 +162,7 @@ main { max-width: 720px; margin: 0 auto; padding-bottom: calc(var(--safe-bottom)
 .end svg { color: var(--soft); }
 .outcome { color: var(--ink); }
 .row-chips { padding: 0 16px 14px; }
+.row-chips .number { flex: 1 1 116px; align-self: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .month-head { display: flex; align-items: center; justify-content: space-between; }
 .month-head h2 { margin: 0; }
 .month-head button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent); }
