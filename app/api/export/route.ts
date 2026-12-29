@@ -21,7 +21,7 @@ function payments(cases: Case[]) {
     ['Serial no.', 'Case name', 'Case date', 'Total amount', 'Received', 'Pending', 'Description', 'Promised date', 'Payment date', 'Payment amount', 'Payment note', 'Client', 'Mobile', 'Case no.', 'CNR'],
   ];
   for (const c of [...cases].reverse()) {
-    const start = [c.id, c.name, c.date, c.total, c.received, c.pending, c.description, c.promised ?? ''];
+    const start = [c.id, c.name, c.date, c.total || '', c.received, c.total ? c.pending : '', c.description, c.promised ?? ''];
     const payments = [...c.payments].reverse();
     const client = [c.clientName, showMobile(c.mobile), c.caseNo, c.cnr];
     if (!payments.length) rows.push([...start, '', '', '', ...client]);

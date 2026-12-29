@@ -40,7 +40,13 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
       <section className="hero">
         <h1>{c.name}</h1>
         <p className="soft">No. {c.id} · {niceDate(c.date)}</p>
-        {!staff && <>
+        {!staff && !c.total && (
+          <>
+            <button className="button enter" onClick={on.onEdit}>Enter the amount</button>
+            {c.received > 0 && <p className="soft"><Money value={c.received} /> received so far</p>}
+          </>
+        )}
+        {!staff && c.total > 0 && <>
         <p className="hero-label">{c.pending > 0 ? 'Pending' : 'Fully received'}</p>
         <HeroAmount value={c.pending > 0 ? c.pending : c.received} />
         <Meter received={c.received} total={c.total} />

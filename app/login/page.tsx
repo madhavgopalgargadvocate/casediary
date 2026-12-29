@@ -7,7 +7,7 @@ export default async function LoginPage() {
   return (
     <main className="login">
       <img src="/icon-192.png" alt="" width={72} height={72} />
-      <h1>Case Ledger</h1>
+      <h1>Case Diary</h1>
       {(await isConfigured()) ? (
         <LoginForm />
       ) : (

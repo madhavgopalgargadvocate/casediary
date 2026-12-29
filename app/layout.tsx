@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Case Ledger',
+  title: 'Case Diary',
   description: 'Cases, payments received and what is still pending.',
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: 'Case Ledger', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: 'Case Diary', statusBarStyle: 'black-translucent' },
   other: { 'apple-mobile-web-app-capable': 'yes' },
   formatDetection: { telephone: false, date: false, address: false, email: false },
   icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },

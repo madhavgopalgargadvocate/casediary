@@ -8,7 +8,7 @@ export function LoginForm() {
   return (
     <form action={action}>
       {/* Lets the iPhone save the PIN and fill it with Face ID */}
-      <input type="text" name="username" autoComplete="username" defaultValue="Case Ledger" className="sr" tabIndex={-1} aria-hidden="true" readOnly />
+      <input type="text" name="username" autoComplete="username" defaultValue="Case Diary" className="sr" tabIndex={-1} aria-hidden="true" readOnly />
       <label htmlFor="pin">Enter your 6-digit PIN</label>
       <input
         id="pin"

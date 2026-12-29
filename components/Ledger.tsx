@@ -211,7 +211,7 @@ export function Ledger({ initial, profile, alertKey, version }: {
 
   // The plus button adds what the screen is about.
   function add() {
-    if ((tab === 'diary' || staff) && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
+    if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
     else setOpen({ sheet: 'case' });
   }
 
@@ -289,7 +289,7 @@ export function Ledger({ initial, profile, alertKey, version }: {
           <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => showTab('diary')}>
             <Icon name="diary" />Diary
           </button>
-          <button className="add" onClick={add} disabled={staff && !cases.length} aria-label={(tab === 'diary' || staff) && cases.length ? 'New court date' : 'New case'}><Icon name="plus" size={28} /></button>
+          <button className="add" onClick={add} aria-label={tab === 'diary' && cases.length ? 'New court date' : 'New case'}><Icon name="plus" size={28} /></button>
           {!staff && <button aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => showTab('overview')}>
             <Icon name="overview" />Overview
           </button>}

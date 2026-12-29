@@ -22,6 +22,7 @@ export type Case = {
   id: number;
   name: string;
   date: string;
+  /** 0 until the amount is entered */
   total: number;
   description: string;
   /** The day the next payment is promised, or null */

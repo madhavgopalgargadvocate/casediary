@@ -11,7 +11,7 @@ export function receiptLink(c: Case, p: { amount: number; date: string; note: st
     `${rupees(p.amount)} on ${niceDate(p.date)}`,
     ...(p.note ? [p.note] : []),
     `For: ${c.name}`,
-    pending > 0 ? `Pending: ${rupees(pending)}` : 'Nothing is pending. Thank you.',
+    ...(c.total ? [pending > 0 ? `Pending: ${rupees(pending)}` : 'Nothing is pending. Thank you.'] : []),
     ...(owner ? ['', owner] : []),
   ], c.mobile);
 }
@@ -21,13 +21,13 @@ export function statementLink(c: Case) {
   return link([
     `*${c.name}*`,
     `Date: ${niceDate(c.date)}`,
-    `Total: ${rupees(c.total)}`,
+    ...(c.total ? [`Total: ${rupees(c.total)}`] : []),
     '',
     ...(c.payments.length
       ? ['Payments received:', ...[...c.payments].reverse().map((p) => `${niceDate(p.date)}: ${rupees(p.amount)}`), '']
       : []),
     `Received: ${rupees(c.received)}`,
-    `*Pending: ${rupees(c.pending)}*`,
+    ...(c.total ? [`*Pending: ${rupees(c.pending)}*`] : []),
   ], c.mobile);
 }
 

@@ -64,7 +64,7 @@ export function Alerts({ alertKey, say }: { alertKey: string; say: (text: string
   const text = {
     checking: 'Checking…',
     unsupported: 'On iPhone, open the app from its Home Screen icon to turn this on.',
-    blocked: 'Alerts are blocked. Allow them for Case Ledger in the phone’s Settings, under Notifications.',
+    blocked: 'Alerts are blocked. Allow them for Case Diary in the phone’s Settings, under Notifications.',
     off: 'Tomorrow’s court list and promised payments, every evening around 8 pm.',
     on: 'On. Comes every evening around 8 pm.',
   }[state];

@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Case Ledger',
-    short_name: 'Case Ledger',
+    name: 'Case Diary',
+    short_name: 'Case Diary',
     start_url: '/',
     display: 'standalone',
     background_color: '#6b1326',

@@ -117,7 +117,7 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
       <div className="settings">
         <section className="block">
           <h2>Staff login</h2>
-          <p className="soft">You can see and update cases, court dates and papers.</p>
+          <p className="soft">You can add and update cases, court dates and papers.</p>
         </section>
         {logOut}
       </div>
@@ -171,7 +171,7 @@ export function Settings({ staffOn, onStaffOn, owner, upi, autoCheck, onAutoChec
             <li>
               <div className="info">
                 <b>{staffOn ? 'Staff can open the app' : 'Staff login is off'}</b>
-                <small>Staff see cases, court dates and papers. They never see amounts and cannot delete.</small>
+                <small>Staff see cases, court dates and papers. They never see amounts or descriptions, and cannot delete.</small>
               </div>
               <button className="chip" onClick={askStaff}>{staffOn ? 'Turn off' : 'Turn on'}</button>
             </li>

@@ -69,7 +69,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
   const staff = useContext(Staff);
   const [key] = useState(newKey);
   const [name, setName] = useState(item?.name ?? '');
-  const [total, setTotal] = useState(item ? amountText(item.total) : '');
+  const [total, setTotal] = useState(item?.total ? amountText(item.total) : '');
   const [date, setDate] = useState(item?.date ?? today());
   const [description, setDescription] = useState(item?.description ?? '');
   const [clientName, setClientName] = useState(item?.clientName ?? '');
@@ -80,9 +80,10 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
 
   async function save() {
     if (!name.trim()) return 'Enter the case name.';
-    if (!staff && !(parseAmount(total) > 0)) return 'Enter the total amount.';
+    const later = !total.trim();
+    if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: parseAmount(total), description, clientName, mobile, caseNo, cnr }), onSaved);
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, caseNo, cnr }), onSaved);
   }
 
   return (
@@ -91,12 +92,13 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus={!item}
           autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
       </Field>
-      {!staff && <AmountField label="Total amount" value={total} onChange={setTotal} />}
+      {!staff && <AmountField label="Total amount (optional)" value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
       <Field label="Date">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label="Description (optional)">
-        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
+      <Field label={staff && item ? 'Add to the description (optional)' : 'Description (optional)'}
+        hint={staff ? 'Once saved, only the admin can read this.' : undefined}>
+        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
       </Field>
       {/* Closed for a new case, so adding one stays quick */}
       <details open={showMore}>
@@ -159,7 +161,7 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
             Full pending {rupees(due)}
           </button>
         )}
-        {extra > 0 && <span className="warn">{rupees(extra)} more than what is pending</span>}
+        {of.total > 0 && extra > 0 && <span className="warn">{rupees(extra)} more than what is pending</span>}
       </AmountField>
       <Field label="Date received">
         <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
@@ -361,7 +363,7 @@ export function PinSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (
 
   return (
     <Sheet title="Change PIN" onClose={onClose} onSave={save}>
-      <input type="text" autoComplete="username" value="Case Ledger" className="sr" tabIndex={-1} aria-hidden="true" readOnly />
+      <input type="text" autoComplete="username" value="Case Diary" className="sr" tabIndex={-1} aria-hidden="true" readOnly />
       {field('Current PIN', current, setCurrent, 'current-password')}
       {field('New PIN (6 digits)', next, setNext, 'new-password')}
       {field('New PIN again', again, setAgain, 'new-password')}
