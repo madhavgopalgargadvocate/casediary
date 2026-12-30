@@ -5,8 +5,8 @@ import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, s
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
 import { casesFor, getCases, getCourts, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
-import { cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
-import { checkCases, takeEcourtsDate } from '@/lib/ecourtsindia';
+import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
+import { checkCases, courtStates, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
 import { STORAGE_LIMIT } from '@/lib/files';
 import type { Done, Kind, Result, Role } from '@/lib/types';
 
@@ -101,7 +101,9 @@ export async function removeCourt(name: string) {
 }
 
 type CaseInput = { id?: number; key: string; name: string; date: string; /** Null when it is not known yet */ total: number | null;
-  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string; court: string };
+  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string; court: string;
+  /** For a new case filled in from eCourts: its date is a court date, even when that is today */
+  listed?: boolean; purpose?: string };
 
 export async function saveCase(input: CaseInput) {
   return run(async () => {
@@ -180,12 +182,12 @@ export async function saveCase(input: CaseInput) {
            values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid,$11,$12,coalesce($13::text, ''))
            on conflict (client_key) do update set client_key=excluded.client_key returning id
          ), added as (
-           insert into hearings (client_key, case_id, hearing_date, court, source)
-           select $9::uuid, id, $2::date, coalesce($13::text, ''), 'case' from made where $2::date > $10::date
+           insert into hearings (client_key, case_id, hearing_date, court, source, purpose)
+           select $9::uuid, id, $2::date, coalesce($13::text, ''), 'case', $14::text from made where $2::date > $10::date
            on conflict (client_key) do nothing
          )
          select id from made`,
-        [...values, k, now, mobile2, mobile3, court],
+        [...values, k, input.listed === true ? addDays(now, -1) : now, mobile2, mobile3, court, text(input.purpose, 200)],
       ),
     );
   }, 'staff');
@@ -351,6 +353,36 @@ export async function checkEcourts(caseId: number) {
     const { stopped } = await checkCases([c], 40000);
     if (stopped) throw new Invalid(stopped);
   });
+}
+
+const NO_KEY = { ok: false as const, error: 'Needs a key from ecourtsindia.com, added in Vercel.' };
+
+/** The states he can search in */
+export async function findStates() {
+  if (!(await isOwner())) redirect('/login');
+  return process.env.ECOURTS_API_KEY ? courtStates() : NO_KEY;
+}
+
+/** Searches eCourts by party, advocate or case number. Each search uses a little of the credit. */
+export async function findCases(input: Search) {
+  if (!(await isOwner())) redirect('/login');
+  if (!process.env.ECOURTS_API_KEY) return NO_KEY;
+  const typed = text(input.text, 200);
+  if (typed.length < 3) return { ok: false as const, error: 'Type at least 3 letters or digits.' };
+  return searchCases({
+    by: input.by === 'advocate' || input.by === 'number' ? input.by : 'party',
+    text: typed, state: text(input.state, 10), district: text(input.district, 60), running: input.running === true,
+    page: Number.isInteger(input.page) && input.page > 0 && input.page <= 50 ? input.page : 1,
+  });
+}
+
+/** All about one case by its CNR, to fill in the form. Nothing is saved. */
+export async function findByCnr(typed: string) {
+  if (!(await isOwner())) redirect('/login');
+  if (!process.env.ECOURTS_API_KEY) return NO_KEY;
+  const cnr = cleanCnr(text(typed, 40));
+  if (!cnr) return { ok: false as const, error: 'Check the CNR number. It has 16 letters and digits.' };
+  return lookUp(cnr, 30000);
 }
 
 /** Puts the date from eCourts in the diary, in place of the coming one if there is one. */

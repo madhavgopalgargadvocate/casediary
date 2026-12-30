@@ -6,6 +6,7 @@ import { findNextDate } from '@/lib/ecourts';
 import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
 import { receiptLink } from '@/lib/share';
 import type { Case, CaseFile, Done, Hearing, Payment, Result } from '@/lib/types';
+import { Finder, type Filled } from './Finder';
 import { AmountField, Courts, Field, Icon, Sheet, Staff } from './ui';
 
 /** A random UUID. crypto.randomUUID is missing on plain http, such as a preview over Wi-Fi. */
@@ -120,8 +121,15 @@ function parties(name: string): [string, string] {
   return m ? [m[1], m[2]] : [name, ''];
 }
 
-export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case; more?: boolean; onSaved: (id?: number) => void }) {
+export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
+  item?: Case;
+  more?: boolean;
+  /** For searching eCourts. Missing for staff and until the key is in place. */
+  finder?: { owner: string; cnrs: string[] };
+  onSaved: (id?: number) => void;
+}) {
   const staff = useContext(Staff);
+  const courts = useContext(Courts);
   const [key] = useState(newKey);
   const [was] = useState(() => parties(item?.name ?? ''));
   const [first, setFirst] = useState(was[0]);
@@ -136,7 +144,30 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
   const [mobile3, setMobile3] = useState(item ? showMobile(item.mobile3) : '');
   const [caseNo, setCaseNo] = useState(item?.caseNo ?? '');
   const [cnr, setCnr] = useState(item?.cnr ?? '');
-  const [showMore] = useState(more || !!(item?.clientName || item?.mobile || item?.caseNo || item?.cnr));
+  const [purpose, setPurpose] = useState('');
+  const [filled, setFilled] = useState<Filled | null>(null);
+  const [showMore, setShowMore] = useState(more || !!(item?.clientName || item?.mobile || item?.caseNo || item?.cnr));
+
+  /** A new case takes everything. A saved one only gets what was empty, and its CNR. */
+  function fill(f: Filled) {
+    if (!item) {
+      setFirst(f.parties[0].slice(0, 97));
+      setSecond(f.parties[1].slice(0, 97));
+      setDate(f.next ?? today());
+      setPurpose(f.next ? f.purpose : '');
+    }
+    setCnr(f.cnr);
+    if (!item || !caseNo) setCaseNo(f.caseNo.slice(0, 100));
+    // What an earlier pick filled in is replaced, what he typed is not.
+    if (!description || description === filled?.details) setDescription(f.details);
+    if (!clientName || clientName === filled?.client) setClientName(f.client);
+    // His own short court names stay as they are. The full name is in the description.
+    const own = courts.find((c) => c.toLowerCase() === f.court.toLowerCase());
+    if (own && !court) setCourt(own);
+    setFilled(f);
+    setShowMore(true);
+  }
+  const listed = !item && !!filled?.next && date === filled.next;
 
   async function save() {
     const [a, b] = [first.trim(), second.trim()];
@@ -146,11 +177,12 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court }), onSaved);
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court, listed, purpose: listed ? purpose : '' }), onSaved);
   }
 
   return (
     <Sheet title={item ? 'Edit case' : 'New case'} onClose={p.onClose} onSave={save}>
+      {finder && <Finder {...finder} own={item?.cnr} start={item ? was[0] : first} onFill={fill} />}
       <div className="parties">
         <Field label="First party">
           <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={97} autoFocus={!item}
@@ -168,9 +200,14 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
         </Field>
       </div>
       {!staff && <AmountField label="Total amount (optional)" value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
-      <Field label="Date" hint={date > today() && date !== item?.date ? 'Also goes in the Diary as a court date.' : undefined}>
+      <Field label="Date" hint={listed ? 'Next date from eCourts. It goes in the Diary.' : date > today() && date !== item?.date ? 'Also goes in the Diary as a court date.' : undefined}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
+      {listed && (
+        <Field label="Purpose (optional)">
+          <input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
+        </Field>
+      )}
       <CourtField label="Court (optional)" value={court} onChange={setCourt} />
       {!staff && (
         <Field label="Description (optional)">
@@ -178,7 +215,7 @@ export function CaseSheet({ item, more, onSaved, ...p }: Common & { item?: Case;
         </Field>
       )}
       {/* Closed for a new case, so adding one stays quick */}
-      <details open={showMore}>
+      <details open={showMore} onToggle={(e) => setShowMore(e.currentTarget.open)}>
         <summary>Client and court details</summary>
         <Field label="Client name">
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />

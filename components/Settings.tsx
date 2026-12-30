@@ -168,7 +168,7 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
               <b>Next dates from eCourts</b>
               <small>
                 {autoCheck === null
-                  ? 'Needs a key from ecourtsindia.com, added in Vercel.'
+                  ? 'Needs a key from ecourtsindia.com, added in Vercel. The same key turns on Find on eCourts in New case.'
                   : autoCheck
                     ? 'On. Cases with a CNR are checked at 8 pm after their court date.'
                     : 'Looks up the next date at 8 pm after each court date.'}

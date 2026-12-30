@@ -11,7 +11,7 @@ import jsQR from 'jsqr';
 import puppeteer from 'puppeteer-core';
 import sharp from 'sharp';
 import { generateVAPIDKeys } from 'web-push';
-import { findNextDate, needsCheck, readCourtAnswer } from '../lib/ecourts.ts';
+import { findNextDate, needsCheck, readCourtAnswer, readDetails, readFound } from '../lib/ecourts.ts';
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
 import { hinduDate } from '../lib/panchang.ts';
 
@@ -39,7 +39,7 @@ const pushServer = createServer((req, res) => {
 const vapid = generateVAPIDKeys();
 
 // Stands in for ecourtsindia.com, answering in the format of its documentation. It counts what would be charged.
-const court = { known: {}, state: {}, refreshes: [], reads: [], keys: new Set(), broke: false };
+const court = { known: {}, state: {}, refreshes: [], reads: [], keys: new Set(), broke: false, searches: [], results: [], slow: 0 };
 const caseAnswer = (cnr, k) => ({
   courtCaseData: {
     cnr, courtName: 'District and Sessions Court', caseTypeRaw: 'CS', registrationNumber: '77/2026', caseStatus: 'PENDING',
@@ -55,6 +55,17 @@ const courtServer = createServer((req, res) => {
       res.end(JSON.stringify(code ? { error: { code, message: code, details: null }, meta: {} } : { data, meta: {} }));
     };
     court.keys.add(req.headers.authorization);
+    const at = new globalThis.URL(req.url, 'http://x');
+    const send = (data) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (at.pathname.endsWith('/court-structure/states')) return send([{ state: 'RJ', stateName: 'Rajasthan' }, { state: 'DL', stateName: 'Delhi' }]);
+    if (at.pathname.endsWith('/v2/facets/search'))
+      return send({ groups: at.searchParams.get('q').toLowerCase() === 'jaipur' ? [{ field: 'districtCode', options: [{ value: '9', label: 'Jaipur', parents: { stateCode: 'RJ' } }] }] : [] });
+    if (at.pathname.endsWith('/v2/search')) {
+      if (court.broke) return reply(402, null, 'INSUFFICIENT_CREDITS');
+      court.searches.push(at.search);
+      const page = Number(at.searchParams.get('page'));
+      return reply(200, { results: court.results.slice((page - 1) * 2, page * 2), hasNextPage: court.results.length > page * 2 });
+    }
     const path = req.url.replace('/api/partner/case/', '');
     if (path === 'bulk-refresh-status')
       return reply(200, { results: JSON.parse(sent).cnrs.map((cnr) => {
@@ -120,6 +131,13 @@ check('CNR numbers', cleanCnr('mhau01-999999-2015') === 'MHAU019999992015' && cl
   const read = (next, more, now = NOW) => readCourtAnswer(caseAnswer(cnr, { next, more }), cnr, now);
   check('reads the eCourts answer', read('2027-01-04').next === '2027-01-04' && read('2027-01-04').caseNo === 'CS 77/2026' && read('2026-12-01').next === null
     && read(null).next === null && read('2027-01-04', { caseStatus: 'DISPOSED' }).next === null && read('2027-01-04', { cnr: 'DLND020047882016' }) === null && readCourtAnswer(null, cnr, NOW) === null);
+}
+
+{
+  const data = (more) => ({ courtCaseData: { cnr: 'X', caseStatus: 'PENDING', nextHearingDate: '2027-01-04', ...more } });
+  const d = readDetails(data({ petitioners: ['MR.ARUN JAITLEY', 'B'], respondents: ['McDonald Ltd'] }), 'X', NOW);
+  check('names read as they should be written', d.parties.join('|') === 'Mr.Arun Jaitley & Anr.|McDonald Ltd' && d.next === '2027-01-04' && d.details === 'Status: Pending', JSON.stringify(d));
+  check('odd search answers do no harm', readDetails(null, 'X', NOW) === null && readFound(null, NOW).length === 0 && readFound({ results: [null, {}, { cnr: 'Y' }] }, NOW)[0].name === 'Names not given');
 }
 
 {
@@ -559,7 +577,7 @@ try {
   await page.$$eval('.heading h2', (l) => l.find((e) => e.innerText === 'Photos and papers').scrollIntoView());
   await shot('24-files');
   check('files fit the screen', await fits());
-  await tap('Photo 2', 'main');
+  await tap('Photo ', 'main');
   await page.waitForSelector('.preview');
   await shot('25-photo');
   const photoLink = await page.$eval('.pair a', (a) => a.href);
@@ -650,6 +668,99 @@ try {
   check('no credit explained', await sees('credit is finished'));
   court.broke = false;
   check('key is sent only as a bearer token', [...court.keys].join() === 'Bearer eci_live_test' && !(await page.content()).includes('eci_live_test'));
+
+  // A new case found on eCourts and filled in from there
+  {
+    const [F, G, H] = ['RJJP010000772026', 'RJJP010000782026', 'RJJP010000792026'];
+    const hit = (cnr, a, b, more) => ({ cnr, caseType: 'CS', caseStatus: 'PENDING', registrationNumber: `${cnr.slice(8, 12)}/2026`, petitioners: [a], respondents: [b], nextHearingDate: until(18), ...more });
+    court.results = [hit(F, 'ABHINAV KUMAR', 'KHEMCHAND'), hit(A, 'ALREADY', 'THERE'), hit(H, 'THIRD', 'ONE', { caseStatus: 'DISPOSED' })];
+    court.known[F] = { next: until(18), more: { petitioners: ['ABHINAV KUMAR'], respondents: ['KHEMCHAND', 'SURESH', 'MAHESH'],
+      petitionerAdvocates: ['ANKUR GARG'], respondentAdvocates: ['Shri Test Kumar Owner'], filingDate: '2026-02-11', actsAndSections: 'CPC | Order 39', courtName: 'Civil Judge, Jaipur' } };
+    court.known[G] = { next: until(0), more: { petitioners: ['Today'], respondents: ['Listed'] } };
+    const value = async (label) => (await field(label)).evaluate((e) => e.value);
+    await page.goto(URL);
+    await page.click('.add');
+    const paidFor = court.reads.length;
+    await tap('Find on eCourts', 'dialog');
+    await page.waitForFunction(() => document.querySelectorAll('.finder option').length === 3);
+    await tap('Advocate name', '.finder');
+    check('his own name is ready for finding his cases', (await value('Search by advocate name')).length > 0);
+    await type('Search by advocate name', 'Test Owner');
+    await (await field('State')).select('RJ');
+    await type('District (optional)', 'Nowhere');
+    await page.keyboard.press('Enter');
+    check('a district that is not found is explained and costs nothing', await sees('No district called Nowhere') && !court.searches.length && !!(await page.$('dialog')));
+    await type('District (optional)', 'Jaipur');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.found-cases b');
+    const asked = new URLSearchParams(court.searches[0]);
+    check('search asks for his name, district and running cases', court.searches.length === 1 && asked.get('advocates') === 'Test Owner' && asked.get('stateCodes') === 'RJ' && asked.get('districtCodes') === '9' && asked.get('caseStatuses') === 'PENDING', court.searches.join());
+    const hits = await page.$eval('.found-cases', (e) => e.innerText);
+    check('results show names, number and next date', hits.includes('Abhinav Kumar V/S Khemchand') && hits.includes('CS 0077/2026') && hits.includes('Next ') && hits.includes('Already in your cases'), hits);
+    await shot('50-finder');
+    check('search fits the screen', await fits());
+    await tap('Show more', '.finder');
+    check('more results are added below', await sees('Third V/S One') && (await page.$$('.found-cases b')).length === 3 && (await body()).includes('Disposed'));
+    await tap('Abhinav Kumar', '.finder');
+    await sees('Filled in from eCourts');
+    const form = [];
+    for (const l of ['First party', 'Second party', 'Date', 'Purpose (optional)', 'Case no.', 'CNR no.', 'Client name', 'Court (optional)', 'Description (optional)']) form.push(await value(l));
+    check('the form is filled in from eCourts, with his own side as the client', form.slice(0, 8).join('|') === `Abhinav Kumar|Khemchand & Ors.|${until(18)}|Arguments|CS 77/2026|${F}|Abhinav Kumar|`, form.join('|'));
+    check('the rest goes in the description', form[8].includes('Court: Civil Judge, Jaipur') && form[8].includes('Filed on: 11 Feb 2026') && form[8].includes('Acts: CPC | Order 39') && form[8].includes('First party advocate: ANKUR GARG'), form[8]);
+    check('one case is paid for once', court.reads.length === paidFor + 1);
+    await shot('51-filled');
+    await tap('Save', 'dialog');
+    await sees('Case saved');
+    const made = await block('Court dates');
+    check('next date and purpose go in the diary', made.includes('Arguments') && (await body()).includes('Abhinav Kumar V/S Khemchand & Ors.'), made);
+
+    // By CNR, and in court this very day
+    await page.goto(URL);
+    await page.click('.add');
+    await tap('Find on eCourts', 'dialog');
+    await type('Search by party name', G.toLowerCase());
+    await page.keyboard.press('Enter');
+    await sees('Filled in from eCourts');
+    await tap('Save', 'dialog');
+    await sees('Case saved');
+    check('a CNR alone is enough, and a date today goes in the diary', (await block('Court dates')).includes('Arguments') && (await body()).includes('Today V/S Listed'), await block('Court dates'));
+
+    await tap('Edit case', 'main');
+    await type('First party', 'My Own Name');
+    await setIn('CNR no.', '');
+    await tap('Find on eCourts', 'dialog');
+    await tap('CNR no.', '.finder .chips');
+    await type('Search by CNR no.', G);
+    await page.keyboard.press('Enter');
+    await sees('Filled in from eCourts');
+    check('a saved case keeps what he wrote', (await value('First party')) === 'My Own Name' && (await value('CNR no.')) === G && !(await page.$('.finder')));
+    await tap('Cancel', 'dialog');
+
+    // Wrong CNR and no credit
+    await page.goto(URL);
+    await page.click('.add');
+    await tap('Find on eCourts', 'dialog');
+    await type('Search by party name', 'RJJP010000992026');
+    await page.keyboard.press('Enter');
+    check('unknown CNR explained in the search', await sees('eCourts does not know this CNR'));
+    court.broke = true;
+    await type('Search by party name', 'Sharma');
+    await page.keyboard.press('Enter');
+    check('no credit explained in the search', await sees('credit is finished'));
+    court.broke = false;
+    await tap('Cancel', 'dialog');
+    // Leave the lists as the next checks expect them
+    for (const name of ['Abhinav Kumar', 'Today V/S']) {
+      await page.goto(URL);
+      await tap(name, 'main');
+      await sees('Court dates');
+      await tap('Edit case', 'main');
+      await tap('Delete case', 'dialog');
+      await page.waitForSelector('.confirm .button');
+      await page.$eval('.confirm .button', (e) => e.click());
+      await sees('deleted');
+    }
+  }
 
   await page.goto(URL + '/?tab=settings');
   await sees('checks used so far');

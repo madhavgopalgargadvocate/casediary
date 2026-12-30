@@ -1,4 +1,4 @@
-import { daysBetween } from './format.ts';
+import { daysBetween, niceDate } from './format.ts';
 import type { Case } from './types';
 
 /** Official "case status by SMS" service, as shown on services.ecourts.gov.in */
@@ -27,6 +27,20 @@ export function findNextDate(text: string, now: string): string | null {
   return after?.day ?? found.map((f) => f.day).sort().at(-1)!;
 }
 
+/** One line of a search answer */
+export type FoundCase = { cnr: string; name: string; caseNo: string; next: string | null; over: boolean };
+
+/** What a new case can be filled in with */
+export type CourtDetails = CourtAnswer & {
+  parties: [string, string];
+  /** The advocates of each side */
+  advocates: [string[], string[]];
+  /** The rest, as lines of text for the description */
+  details: string;
+};
+
+export type SearchBy = 'party' | 'advocate' | 'number';
+
 export type CourtAnswer = {
   /** The coming date, today or later. Null when none is given or the case is over. */
   next: string | null;
@@ -41,14 +55,75 @@ export type CourtAnswer = {
 const words = (v: unknown, max: number) =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/^-+$/, '').slice(0, max) : '';
 
+const list = (v: unknown) => (Array.isArray(v) ? v : [v]).map((x) => words(x, 200)).filter(Boolean);
+
+/** "MR.ARUN JAITLEY" -> "Mr.Arun Jaitley". A name that already has small letters is kept. */
+const calm = (name: string) =>
+  /[a-z]/.test(name) ? name : name.toLowerCase().replace(/(^|[\s.(&-])([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
+
+/** The first name of one side, and "& Anr." or "& Ors." for the rest */
+function side(v: unknown) {
+  const names = list(v);
+  const rest = names.length > 2 ? ' & Ors.' : names.length === 2 ? ' & Anr.' : '';
+  return names.length ? calm(names[0]).slice(0, 90).trim() + rest : '';
+}
+
+const DAY = /^\d{4}-\d\d-\d\d/;
+
+/** The date if it is today or later and the case is not over */
+const coming = (v: unknown, status: string, now: string) => {
+  const day = String(v ?? '').slice(0, 10);
+  return status !== 'DISPOSED' && DAY.test(day) && day >= now ? day : null;
+};
+
+/** Reads the results of a search on ecourtsindia.com. */
+export function readFound(data: any, now: string): FoundCase[] {
+  return (Array.isArray(data?.results) ? data.results : [])
+    .filter((r: any) => typeof r?.cnr === 'string' && r.cnr)
+    .map((r: any) => {
+      const status = words(r.caseStatus, 40).toUpperCase();
+      return {
+        cnr: r.cnr,
+        name: [side(r.petitioners), side(r.respondents)].filter(Boolean).join(' V/S ') || 'Names not given',
+        caseNo: `${words(r.caseType, 30).replace(/_/g, ' ')} ${words(r.registrationNumber, 60)}`.trim(),
+        next: coming(r.nextHearingDate, status, now),
+        over: status === 'DISPOSED',
+      };
+    });
+}
+
+/** Everything a new case can be filled in with. Null when the answer is for another case. */
+export function readDetails(data: any, cnr: string, now: string): CourtDetails | null {
+  const answer = readCourtAnswer(data, cnr, now);
+  if (!answer) return null;
+  const c = data.courtCaseData;
+  const advocates: [string[], string[]] = [list(c.petitionerAdvocates), list(c.respondentAdvocates)];
+  const day = (v: unknown) => (DAY.test(String(v ?? '')) ? niceDate(String(v).slice(0, 10)) : '');
+  const lines: [string, string][] = [
+    ['Court', answer.court],
+    ['Judge', list(c.judges).join(', ')],
+    ['Status', answer.status && answer.status[0] + answer.status.slice(1).toLowerCase()],
+    ['Filed on', day(c.filingDate)],
+    ['Last hearing', day(c.lastHearingDate)],
+    ['Acts', list(c.actsAndSections).join(', ')],
+    ['First party advocate', advocates[0].join(', ')],
+    ['Second party advocate', advocates[1].join(', ')],
+  ];
+  return {
+    ...answer,
+    parties: [side(c.petitioners), side(c.respondents)],
+    advocates,
+    details: lines.filter(([, text]) => text).map(([label, text]) => `${label}: ${text}`).join('\n').slice(0, 3000),
+  };
+}
+
 /** Reads the case detail answer of ecourtsindia.com. Null when it is for another case or unreadable. */
 export function readCourtAnswer(data: any, cnr: string, now: string): CourtAnswer | null {
   const c = data?.courtCaseData;
   if (!c || c.cnr !== cnr) return null;
   const status = words(c.caseStatus, 40).toUpperCase();
-  const given = String(c.nextHearingDate ?? data.entityInfo?.nextDateOfHearing ?? '').slice(0, 10);
   // A finished case may still carry its last date here, so only today or later counts.
-  const next = status !== 'DISPOSED' && /^\d{4}-\d\d-\d\d$/.test(given) && given >= now ? given : null;
+  const next = coming(c.nextHearingDate ?? data.entityInfo?.nextDateOfHearing, status, now);
   const number = words(c.registrationNumber, 60) || words(c.filingNumber, 60);
   const business: Record<string, string> = {};
   for (const e of Array.isArray(c.businessOnDateEntries) ? c.businessOnDateEntries : []) {

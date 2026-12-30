@@ -329,7 +329,8 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
       </div>
 
       {open?.sheet === 'case' && (
-        <CaseSheet item={open.item} more={open.more} send={send} onClose={close}
+        <CaseSheet item={open.item} more={open.more} send={send}
+          finder={autoCheck === null ? undefined : { owner, cnrs: cases.map((c) => c.cnr).filter(Boolean) }} onClose={close}
           onDelete={() => open.item && askDelete('case', open.item.id)}
           onSaved={(id) => {
             close();

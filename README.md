@@ -11,6 +11,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Client and court:** client mobile (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
+- **Find on eCourts (optional, paid):** in New case, searches ecourtsindia.com by party, advocate, case no. or CNR, and fills in the names, CNR, case no., next date, purpose and details. Owner only.
 - **Automatic court dates (optional, paid):** asks ecourtsindia.com for the next date, on tap or at 8 pm after a court date has passed.
 - **Staff login:** a second PIN for staff, who see and update cases, court dates and papers. Amounts and descriptions are removed on the server, and staff cannot delete. They can add a case without an amount, which Ankur enters later. Ankur changes the PIN or turns it off in Settings.
 - **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
@@ -46,7 +47,7 @@ On the iPhone, open the address in Safari, tap Share, then **Add to Home Screen*
 2. In Vercel, add it as `ECOURTS_API_KEY` for Production, then redeploy.
 3. In the app, open Settings and turn on **Automatic court dates**.
 
-CNR numbers are sent to that company. By its price list in December 2026 a check costs about ₹1.65 + GST. At most 20 cases are checked in an evening, and a date typed by hand is never replaced without a tap.
+CNR numbers, and the names typed in a search, are sent to that company. By its price list in December 2026 a check costs about ₹1.65 + GST and a search ₹0.60 + GST. At most 20 cases are checked in an evening, and a date typed by hand is never replaced without a tap.
 
 ## Updating the live app
 
