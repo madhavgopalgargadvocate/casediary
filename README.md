@@ -11,6 +11,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Client and court:** client mobile (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
+- **All cases at once (needs the ecourtsindia.com key):** finds every case of an advocate by name, state and district, a hundred per search, and adds the ticked ones.
 - **Import from the eCourts app (free):** reads the file made by Export in the official eCourts Services app (`myCases.txt`), adds the cases, and on later imports brings their new dates. Owner only.
 - **Find on eCourts (optional, paid):** in New case, searches ecourtsindia.com by party, advocate, case no. or CNR, and fills in the names, CNR, case no., next date, purpose and details. Owner only.
 - **Automatic court dates (optional, paid):** asks ecourtsindia.com for the next date, on tap or at 8 pm after a court date has passed.

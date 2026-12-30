@@ -28,7 +28,7 @@ export function findNextDate(text: string, now: string): string | null {
 }
 
 /** One line of a search answer */
-export type FoundCase = { cnr: string; name: string; caseNo: string; next: string | null; over: boolean };
+export type FoundCase = { cnr: string; name: string; caseNo: string; next: string | null; over: boolean; /** Its full name, or only the code when no name is given */ court: string };
 
 /** What a new case can be filled in with */
 export type CourtDetails = CourtAnswer & {
@@ -78,6 +78,7 @@ const coming = (v: unknown, status: string, now: string) => {
 
 /** Reads the results of a search on ecourtsindia.com. */
 export function readFound(data: any, now: string): FoundCase[] {
+  const courts = data?.enumDescriptions?.enumLookup?.courtCode ?? {};
   return (Array.isArray(data?.results) ? data.results : [])
     .filter((r: any) => typeof r?.cnr === 'string' && r.cnr)
     .map((r: any) => {
@@ -88,6 +89,7 @@ export function readFound(data: any, now: string): FoundCase[] {
         caseNo: `${words(r.caseType, 30).replace(/_/g, ' ')} ${words(r.registrationNumber, 60)}`.trim(),
         next: coming(r.nextHearingDate, status, now),
         over: status === 'DISPOSED',
+        court: words(r.courtName, 200) || words(courts[r.courtCode], 200) || words(r.courtCode, 40),
       };
     });
 }

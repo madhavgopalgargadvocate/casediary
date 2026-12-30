@@ -147,11 +147,11 @@ export const courtStates = () => answer(async () => {
   return { ok: true, data: states };
 });
 
-export type Search = { by: SearchBy; text: string; state: string; district: string; running: boolean; page: number };
+export type Search = { by: SearchBy; text: string; state: string; district: string; running: boolean; page: number; /** Cases on a page */ size: number };
 
 /** One paid search. A district that is not found costs nothing. */
-export const searchCases = (s: Search) => answer<{ cases: FoundCase[]; more: boolean }>(async () => {
-  const q = new URLSearchParams({ page: String(s.page), pageSize: '20' });
+export const searchCases = (s: Search) => answer<{ cases: FoundCase[]; more: boolean; total: number }>(async () => {
+  const q = new URLSearchParams({ page: String(s.page), pageSize: String(s.size) });
   if (s.by === 'number') q.set('query', `"${s.text.replace(/"/g, '')}"`);
   else q.set(s.by === 'party' ? 'litigants' : 'advocates', s.text);
   if (s.running) q.set('caseStatuses', 'PENDING');
@@ -169,7 +169,7 @@ export const searchCases = (s: Search) => answer<{ cases: FoundCase[]; more: boo
   const r = await call(`v2/search?${q}`);
   if (!r.ok) return { ok: false, error: SLOW };
   await used();
-  return { ok: true, data: { cases: readFound(r.data, today()), more: r.data?.hasNextPage === true } };
+  return { ok: true, data: { cases: readFound(r.data, today()), more: r.data?.hasNextPage === true, total: Number(r.data?.totalHits) || 0 } };
 });
 
 /** All about one case, asked fresh from eCourts when that does not take too long. */

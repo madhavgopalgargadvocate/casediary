@@ -408,14 +408,14 @@ export async function findStates() {
 }
 
 /** Searches eCourts by party, advocate or case number. Each search uses a little of the credit. */
-export async function findCases(input: Search) {
+export async function findCases(input: Omit<Search, 'size'> & { /** A hundred at a time, for bringing in all his cases */ many?: boolean }) {
   if (!(await isOwner())) redirect('/login');
   if (!process.env.ECOURTS_API_KEY) return NO_KEY;
   const typed = text(input.text, 200);
   if (typed.length < 3) return { ok: false as const, error: 'Type at least 3 letters or digits.' };
   return searchCases({
     by: input.by === 'advocate' || input.by === 'number' ? input.by : 'party',
-    text: typed, state: text(input.state, 10), district: text(input.district, 60), running: input.running === true,
+    text: typed, state: text(input.state, 10), district: text(input.district, 60), running: input.running === true, size: input.many === true ? 100 : 20,
     page: Number.isInteger(input.page) && input.page > 0 && input.page <= 50 ? input.page : 1,
   });
 }

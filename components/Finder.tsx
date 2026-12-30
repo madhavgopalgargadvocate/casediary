@@ -20,6 +20,42 @@ const names = (advocates: string[], owner: string) => {
   return own.length > 1 && advocates.some((a) => own.every((w) => words(a).includes(w)));
 };
 
+/** The state and district to search in. The last ones are remembered on this phone. */
+export function usePlace(open: boolean, onError: (text: string) => void) {
+  const [states, setStates] = useState<[string, string][]>([]);
+  const [state, setState] = useState('');
+  const [district, setDistrict] = useState('');
+  useEffect(() => {
+    if (!open || states.length) return;
+    try {
+      const place = JSON.parse(localStorage.getItem(PLACE) ?? '{}');
+      setState(String(place.state ?? ''));
+      setDistrict(String(place.district ?? ''));
+    } catch { /* nothing remembered */ }
+    findStates().then((r) => { if (r?.ok) setStates(r.data); else if (r) onError(r.error); }, () => {});
+  }, [open]);
+  const place = { state, district: state ? district.trim() : '' };
+  return {
+    place,
+    remember: () => { try { localStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* private browsing */ } },
+    fields: (
+      <>
+        <Field label="State">
+          <select value={state} onChange={(e) => { setState(e.target.value); setDistrict(''); }}>
+            <option value="">All India</option>
+            {states.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+        </Field>
+        {state && (
+          <Field label="District (optional)">
+            <input value={district} onChange={(e) => setDistrict(e.target.value)} maxLength={60} autoComplete="off" autoCapitalize="words" enterKeyHint="search" />
+          </Field>
+        )}
+      </>
+    ),
+  };
+}
+
 /** Finds a case on eCourts and hands over its details. Nothing is saved from here. */
 export function Finder({ owner, cnrs, own, start, onFill }: {
   owner: string;
@@ -34,9 +70,6 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
   const [open, setOpen] = useState(false);
   const [by, setBy] = useState<By>('party');
   const [text, setText] = useState('');
-  const [states, setStates] = useState<[string, string][]>([]);
-  const [state, setState] = useState('');
-  const [district, setDistrict] = useState('');
   const [running, setRunning] = useState(true);
   const [found, setFound] = useState<{ cases: FoundCase[]; more: boolean; page: number } | null>(null);
   const [busy, setBusy] = useState('');
@@ -44,15 +77,7 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
   const [done, setDone] = useState('');
   const working = useRef(false);
 
-  useEffect(() => {
-    if (!open || states.length) return;
-    try {
-      const place = JSON.parse(localStorage.getItem(PLACE) ?? '{}');
-      setState(String(place.state ?? ''));
-      setDistrict(String(place.district ?? ''));
-    } catch { /* nothing remembered */ }
-    findStates().then((r) => { if (r?.ok) setStates(r.data); else if (r) setError(r.error); }, () => {});
-  }, [open]);
+  const { place, remember, fields } = usePlace(open, setError);
 
   function choose(next: By) {
     // His own name is ready for finding all his cases.
@@ -89,11 +114,10 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
 
   const search = (page: number) => work(page > 1 ? 'more' : 'search', async () => {
     if (page === 1) setFound(null);
-    const place = { state, district: state ? district.trim() : '' };
     const r = await findCases({ by: by as SearchBy, text, ...place, running, page });
     if (!r) return null;
     if (!r.ok) return r.error;
-    try { localStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* private browsing */ }
+    remember();
     setFound((old) => ({ ...r.data, page, cases: page > 1 && old ? [...old.cases, ...r.data.cases] : r.data.cases }));
     return null;
   });
@@ -133,17 +157,7 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
       </Field>
       {by !== 'cnr' && (
         <>
-          <Field label="State">
-            <select value={state} onChange={(e) => { setState(e.target.value); setDistrict(''); }}>
-              <option value="">All India</option>
-              {states.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </select>
-          </Field>
-          {state && (
-            <Field label="District (optional)">
-              <input value={district} onChange={(e) => setDistrict(e.target.value)} maxLength={60} autoComplete="off" autoCapitalize="words" enterKeyHint="search" />
-            </Field>
-          )}
+          {fields}
           <label className="tick"><input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />Running cases only</label>
         </>
       )}

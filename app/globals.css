@@ -356,6 +356,10 @@ small.warn, small .warn { font-size: 14px; }
 .found-cases .tick input { flex: none; }
 .found-cases .tick span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .found-cases .tick b { font-weight: 600; }
+.import-list { display: grid; gap: 12px; }
+.import-list select { width: 100%; min-height: 50px; padding-left: 14px; font-size: 16px; background-color: var(--sheet); border: 1px solid var(--line); border-radius: 12px; }
+details > .pick-file { margin-top: 14px; }
+details > .steps { margin-top: 12px; }
 .short-courts { display: grid; gap: 14px; }
 
 /* Client details, files and QR */

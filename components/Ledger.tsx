@@ -376,7 +376,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
           onSaved={() => { close(); say('Court saved'); }} />
       )}
       {open?.sheet === 'import' && (
-        <ImportSheet cases={cases} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />
+        <ImportSheet cases={cases} owner={owner} canFind={autoCheck !== null} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />
       )}
       {open?.sheet === 'upi' && (
         <UpiSheet upi={upi} onClose={close} onSaved={(u) => { setUpi(u); close(); say('UPI ID saved'); }} />

@@ -65,7 +65,9 @@ const courtServer = createServer((req, res) => {
       if (court.broke) return reply(402, null, 'INSUFFICIENT_CREDITS');
       court.searches.push(at.search);
       const page = Number(at.searchParams.get('page'));
-      return reply(200, { results: court.results.slice((page - 1) * 2, page * 2), hasNextPage: court.results.length > page * 2 });
+      const size = at.searchParams.get('pageSize') === '100' ? 100 : 2;
+      return reply(200, { results: court.results.slice((page - 1) * size, page * size), totalHits: court.results.length, hasNextPage: court.results.length > page * size,
+        enumDescriptions: { enumLookup: { courtCode: { RJJP01: 'Civil Judge, Jaipur' } } } });
     }
     const path = req.url.replace('/api/partner/case/', '');
     if (path === 'bulk-refresh-status')
@@ -773,7 +775,7 @@ try {
     const bring = async (rows) => {
       writeFileSync(join(box, 'myCases.txt'), typeof rows === 'string' ? rows : JSON.stringify(rows.map((x) => JSON.stringify(x))));
       await page.goto(URL + '/?tab=settings');
-      await tap('Import from the eCourts app', 'main');
+      await tap('Bring in all your cases', 'main');
       await (await page.waitForSelector('dialog input[type=file]')).uploadFile(join(box, 'myCases.txt'));
     };
     const spent = [court.searches.length, court.reads.length, court.refreshes.length].join();
@@ -783,7 +785,7 @@ try {
       exported(K, 'Import Done', 'State', { date_of_decision: until(-40), date_last_list: until(-40) })];
     await bring(first);
     check('finished cases start unticked', await sees('New: 2 of 3 chosen'));
-    await type('Civil Judge No. 2, Civil Courts, Jaipur', 'MJM');
+    await (await page.waitForSelector('.short-courts .field:last-of-type input')).type('MJM');
     await page.$eval('dialog .found-cases', (e) => e.scrollIntoView());
     await shot('52-import');
     check('import fits the screen', await fits());
@@ -1431,6 +1433,40 @@ try {
   await page.click('.login button');
   await page.waitForSelector('.tabbar');
   check('Open logs in with the filled PIN', true);
+  {
+    // A thousand cases by his name
+    const before = court.searches.length, readBefore = court.reads.length;
+    court.results = Array.from({ length: 1000 }, (_, i) => ({ cnr: `RJJP03${String(i).padStart(6, '0')}2026`, caseType: 'CS', caseStatus: 'PENDING', registrationNumber: `${i + 1}/2026`,
+      petitioners: [`BULK ${i}`], respondents: ['STATE'], nextHearingDate: until(60 + (i % 90)), courtCode: i % 2 ? 'RJJP01' : 'RJJP02' }));
+    await page.goto(URL + '/?tab=settings');
+    await tap('Bring in all your cases', 'main');
+    await tap('Find my cases', 'dialog');
+    check('one search says how many cases he has', await sees('1,000 cases found.') && court.searches.length === before + 1 && await sees('Get the other 900 (about ₹6)'));
+    await tap('Get the other 900', 'dialog');
+    check('a thousand cases take ten searches', await sees('New: 1000 of 1000 chosen') && court.searches.length === before + 10 && court.reads.length === readBefore, String(court.searches.length - before));
+    await page.select('.import-list select', 'RJJP02');
+    await tap('Untick all', 'dialog');
+    check('one court can be unticked at once', await sees('New: 500 of 1000 chosen'));
+    await tap('Tick all', 'dialog');
+    await page.$eval('dialog .import-list', (e) => e.scrollIntoView({ block: 'center' }) || e.querySelector('h3').scrollIntoView({ block: 'center' }));
+    await shot('54-bulk');
+    check('bulk import fits the screen', await fits());
+    const began = Date.now();
+    await tap('Import', 'dialog header .strong');
+    await page.waitForFunction(() => document.body.innerText.includes('1,000 cases added'), { timeout: 60000 });
+    console.log(`      1,000 cases saved in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    let at = Date.now();
+    await page.goto(URL);
+    await sees('Bulk 999');
+    console.log(`      list of 1,000 cases opened in ${Date.now() - at} ms`);
+    at = Date.now();
+    await page.type('input[type=search]', 'Bulk 777');
+    await page.waitForFunction(() => !document.body.innerText.includes('Bulk 999'));
+    check('the app stays quick with a thousand cases', Date.now() - at < 4000 && await sees('Bulk 777'), `${Date.now() - at} ms`);
+    await shot('55-thousand');
+    await page.goto(URL + '/?tab=diary');
+    check('the diary opens with a thousand cases', await sees('in court') && await fits());
+  }
   await page.goto(URL + '/?tab=settings');
   await tap('Log out');
   await page.waitForSelector('#pin');

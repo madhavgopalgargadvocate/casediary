@@ -159,9 +159,9 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
       </section>
 
       <section className="block">
-        <h2>Free import from eCourts</h2>
+        <h2>Import from eCourts</h2>
         <ul className="rows">
-          <li><button onClick={() => onOpen('import')}><span><b>Import from the eCourts app</b><small>Brings all your cases with CNR, case no. and next date. Do it again any time for new dates.</small></span><Icon name="download" size={20} /></button></li>
+          <li><button onClick={() => onOpen('import')}><span><b>Bring in all your cases</b><small>With CNR, case no. and next date. Do it again any time for new dates.</small></span><Icon name="download" size={20} /></button></li>
         </ul>
       </section>
 
@@ -175,7 +175,7 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
               <b>Next dates from eCourts</b>
               <small>
                 {autoCheck === null
-                  ? 'Needs a key from ecourtsindia.com, added in Vercel. The same key turns on Find on eCourts in New case.'
+                  ? 'Needs a key from ecourtsindia.com, added in Vercel. The same key finds all your cases by your name.'
                   : autoCheck
                     ? 'On. Cases with a CNR are checked at 8 pm after their court date.'
                     : 'Looks up the next date at 8 pm after each court date.'}
