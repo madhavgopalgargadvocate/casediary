@@ -56,12 +56,13 @@ export async function getCases(): Promise<Case[]> {
   const paymentsOf = group(payments as Payment[]);
   const filesOf = group(files as CaseFile[]);
   const hearingsOf = group(hearings as Hearing[]);
-  return cases.map((c) => {
+  return cases.map((c, i) => {
     const list = paymentsOf.get(c.id) ?? [];
     const received = Math.round(list.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
     const dates = hearingsOf.get(c.id) ?? [];
     return {
       ...c,
+      no: cases.length - i, // newest first
       court: c.court || dates.find((h) => h.court)?.court || '',
       payments: list,
       files: filesOf.get(c.id) ?? [],
@@ -84,9 +85,9 @@ export async function getCourts(): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
-/** What this login may see. For staff the money and the description are taken out here, so they never reach the phone. */
+/** What this login may see. For staff the money, the description and the serial number are taken out here, so they never reach the phone. */
 export async function casesFor(role: Role): Promise<Case[]> {
   const cases = await getCases();
   if (role === 'owner') return cases;
-  return cases.map((c) => ({ ...c, description: '', total: 0, received: 0, pending: 0, promised: null, payments: [] }));
+  return cases.map((c) => ({ ...c, no: 0, description: '', total: 0, received: 0, pending: 0, promised: null, payments: [] }));
 }

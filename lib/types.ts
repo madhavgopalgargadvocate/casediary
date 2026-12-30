@@ -18,8 +18,10 @@ export type Hearing = {
 export type CaseFile = { id: number; caseId: number; name: string; type: string; size: number; date: string };
 
 export type Case = {
-  /** Also the serial number shown in the app. Never reused. */
+  /** Fixed for good, and used in addresses. People see `no` instead. */
   id: number;
+  /** The serial number, 1 for the oldest case. Closes up when a case is deleted. 0 for staff. */
+  no: number;
   name: string;
   date: string;
   /** 0 until the amount is entered */

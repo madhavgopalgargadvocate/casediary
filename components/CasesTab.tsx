@@ -45,7 +45,7 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
   const on = [f.court, f.when, f.money].filter(Boolean).length;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = cases.filter((c) => {
-    const text = `${c.id} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.caseNo} ${c.cnr} ${c.court}`.toLowerCase();
+    const text = `${c.no || ''} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.caseNo} ${c.cnr} ${c.court}`.toLowerCase();
     return words.every((w) => text.includes(w)) && inCourt(c.court, f.court) && inTime(c) && inMoney(c);
   });
   if (f.sort) shown.sort(orders[f.sort]);
@@ -95,7 +95,7 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
           // Red while even one rupee is pending, green once all of it has come
           <li key={c.id} className={!c.total ? undefined : c.pending > 0 ? 'owed' : 'paid'}>
             <button onClick={() => onOpen(c.id)}>
-              <span className="serial"><span className="sr">Serial no. </span>{c.id}</span>
+              {!!c.no && <span className="serial"><span className="sr">Serial no. </span>{c.no}</span>}
               <span className="entry">
                 <strong>{c.name}</strong>
                 <small>{niceDate(c.date)}{c.description && ` · ${c.description}`}</small>

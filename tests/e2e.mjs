@@ -877,6 +877,7 @@ try {
   const staffHtml = await (await fetch(URL, { headers: { cookie: (await staffContext.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') } })).text();
   check('no amount is sent to the staff phone', staffHtml.includes('Khan Partnership Matter') && !money.test(staffHtml.replaceAll('\\"', '"')), staffHtml.replaceAll('\\"', '"').match(money)?.[0]);
   check('staff have no Overview tab', !(await staff.$eval('.tabbar', (e) => e.innerText)).includes('Overview'));
+  check('staff see no serial numbers', !(await staff.$('.serial')) && !/"no":[1-9]/.test(staffHtml.replaceAll('\\"', '"')) && staffHtml.replaceAll('\\"', '"').includes('"no":0'));
   const staffScreens = [await staffFits()];
   await staffShot('30-staff-cases');
   await staff.goto(URL + '/?tab=overview');
@@ -889,6 +890,7 @@ try {
   await staffTap('Khan Partnership Matter', 'main');
   await staffSees('Photos and papers');
   const staffCase = await staff.$eval('main', (e) => e.innerText);
+  check('case page has no serial number for staff', !/No\. \d+ ·/.test(await staff.$eval('body', (e) => e.innerText)));
   check('case page has no money or delete for staff', !/₹|payment|pending|received|UPI|Delete/i.test(staffCase) && staffCase.includes('Court dates'), staffCase);
   staffScreens.push(await staffFits());
   await staffShot('31-staff-case');
@@ -1458,6 +1460,8 @@ try {
     let at = Date.now();
     await page.goto(URL);
     await sees('Bulk 999');
+    const serials = await page.$$eval('.ledger .serial', (l) => l.map((e) => Number(e.lastChild.textContent)));
+    check('serial numbers run from 1 without gaps, though cases were deleted', serials.length > 1000 && serials.every((n, i) => n === serials.length - i), serials.slice(-12).join());
     console.log(`      list of 1,000 cases opened in ${Date.now() - at} ms`);
     at = Date.now();
     await page.type('input[type=search]', 'Bulk 777');
