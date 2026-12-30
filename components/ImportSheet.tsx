@@ -1,5 +1,6 @@
 'use client';
 
+import { tr, trn } from '@/lib/i18n';
 import { useContext, useRef, useState } from 'react';
 import { findCases, importCases } from '@/app/actions';
 import { longDate, today } from '@/lib/format';
@@ -7,7 +8,7 @@ import { readMyCases, sameCase, type MyCase } from '@/lib/mycases';
 import { usePlace } from './Finder';
 import { Pick } from './Filters';
 import type { Case, Result } from '@/lib/types';
-import { Courts, Field, Sheet } from './ui';
+import { Courts, Field, Rich, Sheet } from './ui';
 
 /** Sent in parts, so that a long list does not run out of time */
 const PART = 40;
@@ -18,7 +19,7 @@ const PAGE = 100;
 /** The most to bring in at once */
 const MOST = 3000;
 
-const count = (n: number) => `${n.toLocaleString('en-IN')} ${n === 1 ? 'case' : 'cases'}`;
+const count = (n: number) => trn(n, '{0} case', '{0} cases');
 
 /** All cases of one advocate, a hundred with each search */
 function ByAdvocate({ owner, onFound }: { owner: string; onFound: (rows: MyCase[]) => void }) {
@@ -37,11 +38,11 @@ function ByAdvocate({ owner, onFound }: { owner: string; onFound: (rows: MyCase[
     setError('');
     let now = all && got ? got : { rows: [], total: 0, more: true, page: 0 };
     do {
-      setBusy(now.page ? `${now.rows.length} of ${now.total} found…` : 'Searching…');
+      setBusy(now.page ? tr('{0} of {1} found…', now.rows.length, now.total) : tr('Searching…'));
       const r = await findCases({ by: 'advocate', text: name, ...place, running, page: now.page + 1, many: true })
-        .catch(() => ({ ok: false as const, error: 'Check the internet connection and try again.' }));
+        .catch(() => ({ ok: false as const, error: tr('Check the internet connection and try again.') }));
       if (!r) break;
-      if (!r.ok) { setError(r.error); break; }
+      if (!r.ok) { setError(tr(r.error)); break; }
       const seen = new Set(now.rows.map((x) => x.cnr));
       const rows = r.data.cases.filter((c) => !seen.has(c.cnr)).map((c): MyCase => ({ ...c, last: null, purpose: '' }));
       now = { rows: [...now.rows, ...rows], total: Math.max(r.data.total, now.rows.length + rows.length), more: r.data.more && r.data.cases.length > 0, page: now.page + 1 };
@@ -55,24 +56,24 @@ function ByAdvocate({ owner, onFound }: { owner: string; onFound: (rows: MyCase[
 
   const left = got?.more ? Math.min(got.total, MOST) - got.rows.length : 0;
   return (
-    <section className="finder" aria-label="All cases of an advocate" onKeyDown={(e) => {
+    <section className="finder" aria-label={tr('All cases of an advocate')} onKeyDown={(e) => {
       if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
       e.preventDefault();
       if (!e.nativeEvent.isComposing) load(false);
     }}>
-      <h3>All cases at once</h3>
-      <Field label="Advocate name, as in the court record">
+      <h3>{tr('All cases at once')}</h3>
+      <Field label={tr('Advocate name, as in the court record')}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="search" />
       </Field>
       {fields}
-      <label className="tick"><input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />Running cases only</label>
-      <button type="button" className={got ? 'button quiet' : 'button'} disabled={!!busy || !name.trim()} onClick={() => load(false)}>{busy || (got ? 'Search again' : 'Find my cases')}</button>
+      <label className="tick"><input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />{tr('Running cases only')}</label>
+      <button type="button" className={got ? 'button quiet' : 'button'} disabled={!!busy || !name.trim()} onClick={() => load(false)}>{busy || (got ? tr('Search again') : tr('Find my cases'))}</button>
       {error && <p className="warn" role="alert">{error}</p>}
-      {got && !busy && <p role="status">{got.rows.length ? `${count(got.total)} found.` : 'No case found. Try the name as it is written in an order sheet.'}{got.total > MOST && ' Choose a state and district, as other advocates can have the same name.'}</p>}
+      {got && !busy && <p role="status">{got.rows.length ? tr('{0} found.', count(got.total)) : tr('No case found. Try the name as it is written in an order sheet.')}{got.total > MOST && ` ${tr('Choose a state and district, as other advocates can have the same name.')}`}</p>}
       {left > 0 && !busy && (
-        <button type="button" className="button" onClick={() => load(true)}>Get the other {left.toLocaleString('en-IN')} (about ₹{Math.max(1, Math.round(Math.ceil(left / PAGE) * PRICE))})</button>
+        <button type="button" className="button" onClick={() => load(true)}>{tr('Get the other {0} (about ₹{1})', left.toLocaleString('en-IN'), Math.max(1, Math.round(Math.ceil(left / PAGE) * PRICE)))}</button>
       )}
-      <p className="soft">Searches ecourtsindia.com, a private company. Every 100 cases use about ₹{PRICE.toFixed(2)} of your credit there.</p>
+      <p className="soft">{tr('Searches ecourtsindia.com, a private company. Every 100 cases use about ₹{0} of your credit there.', PRICE.toFixed(2))}</p>
     </section>
   );
 }
@@ -101,7 +102,7 @@ export function ImportSheet({ cases, owner, canFind, send, onClose, onSaved }: {
     setProblem('');
     setRows(null);
     const all = file.size > 10 * 1048576 ? [] : readMyCases(await file.text().catch(() => ''), today());
-    if (!all.length) return setProblem('No cases were found in this file. Choose the file made by Export in the eCourts app. Its name is usually myCases.txt.');
+    if (!all.length) return setProblem(tr('No cases were found in this file. Choose the file made by Export in the eCourts app. Its name is usually myCases.txt.'));
     take(all);
   }
 
@@ -126,50 +127,50 @@ export function ImportSheet({ cases, owner, canFind, send, onClose, onSaved }: {
   const names = [...new Set(adding.map((r) => r.court).filter(Boolean))].sort();
 
   async function save() {
-    if (!rows) return canFind ? 'Find your cases or choose the file first.' : 'Choose the file first.';
+    if (!rows) return canFind ? tr('Find your cases or choose the file first.') : tr('Choose the file first.');
     const todo = [...adding, ...rows.known];
-    if (!todo.length) return 'Tick at least one case.';
+    if (!todo.length) return tr('Tick at least one case.');
     for (let i = 0; i < todo.length; i += PART) {
-      if (todo.length > PART) setProgress(`${i} of ${todo.length} done…`);
+      if (todo.length > PART) setProgress(tr('{0} of {1} done…', i, todo.length));
       const part = todo.slice(i, i + PART).map((r) => ({ ...r, short: short[r.court] ?? '' }));
       const error = await send(() => importCases(part), () => {});
       if (error) {
         setProgress('');
-        return i ? `${error} ${count(i)} were saved. Tap Import again for the rest.` : error;
+        return i ? `${error} ${tr('{0} were saved. Tap Import again for the rest.', count(i))}` : error;
       }
     }
-    onSaved([adding.length && `${count(adding.length)} added`, rows.known.length && `${count(rows.known.length)} checked for new dates`].filter(Boolean).join(', '));
+    onSaved([adding.length && tr('{0} added', count(adding.length)), rows.known.length && tr('{0} checked for new dates', count(rows.known.length))].filter(Boolean).join(', '));
     return null;
   }
 
   return (
-    <Sheet title="Import from eCourts" saveLabel="Import" onClose={onClose} onSave={save}>
+    <Sheet title={tr('Import from eCourts')} saveLabel="Import" onClose={onClose} onSave={save}>
       {canFind && <ByAdvocate owner={owner} onFound={take} />}
       <details open={!canFind}>
-      <summary>From the eCourts app, free</summary>
+      <summary>{tr('From the eCourts app, free')}</summary>
       <ol className="steps">
-        <li>Open the official <b>eCourts Services</b> app. It is free.</li>
-        <li>In Case Status, search by <b>Advocate</b> name or bar number. Open each case and tap <b>Add to My Cases</b>. This is needed only once.</li>
-        <li>In My Cases, tap <b>Refresh</b>. Then open the side menu and tap <b>Export</b>.</li>
-        <li>Choose that file here.</li>
+        <li><Rich text={tr('Open the official **eCourts Services** app. It is free.')} /></li>
+        <li><Rich text={tr('In Case Status, search by **Advocate** name or bar number. Open each case and tap **Add to My Cases**. This is needed only once.')} /></li>
+        <li><Rich text={tr('In My Cases, tap **Refresh**. Then open the side menu and tap **Export**.')} /></li>
+        <li>{tr('Choose that file here.')}</li>
       </ol>
       <label className="button quiet pick-file">
-        Choose the file
-        <input type="file" aria-label="eCourts file" onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
+        {tr('Choose the file')}
+        <input type="file" aria-label={tr('eCourts file')} onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
       </label>
       </details>
       {problem && <p className="warn" role="alert">{problem}</p>}
       {progress && <p className="soft" role="status">{progress}</p>}
       {rows && (
         <>
-          {!!rows.known.length && <p>{count(rows.known.length)} already in the app will get new dates. Dates you typed are not changed.</p>}
+          {!!rows.known.length && <p>{tr('{0} already in the app will get new dates. Dates you typed are not changed.', count(rows.known.length))}</p>}
           {rows.fresh.length ? (
             <section className="import-list">
-              <h3>New: {adding.length} of {rows.fresh.length} chosen</h3>
-              {places.length > 1 && <Pick label="Court" value={shown} onChange={setShown} options={[['', 'All courts'], ...places.map((p): [string, string] => [p, p])]} />}
+              <h3>{tr('New: {0} of {1} chosen', adding.length, rows.fresh.length)}</h3>
+              {places.length > 1 && <Pick label={tr('Court')} value={shown} onChange={setShown} options={[['', tr('All courts')], ...places.map((p): [string, string] => [p, p])]} />}
               <div className="chips">
-                <button type="button" className="chip" onClick={() => tickAll(true)}>Tick all</button>
-                <button type="button" className="chip" onClick={() => tickAll(false)}>Untick all</button>
+                <button type="button" className="chip" onClick={() => tickAll(true)}>{tr('Tick all')}</button>
+                <button type="button" className="chip" onClick={() => tickAll(false)}>{tr('Untick all')}</button>
               </div>
               <ul className="found-cases">
                 {listed.map((r) => (
@@ -180,17 +181,17 @@ export function ImportSheet({ cases, owner, canFind, send, onClose, onSaved }: {
                         if (e.target.checked) next.delete(r.cnr); else next.add(r.cnr);
                         setSkip(next);
                       }} />
-                      <span><b>{r.name}</b><small>{[r.caseNo, r.over ? 'Disposed' : r.next ? `Next ${longDate(r.next)}` : 'No coming date'].filter(Boolean).join(' · ')}</small>{r.court && <small>{r.court}</small>}</span>
+                      <span><b>{r.name}</b><small>{[r.caseNo, r.over ? tr('Disposed') : r.next ? tr('Next {0}', longDate(r.next)) : tr('No coming date')].filter(Boolean).join(' · ')}</small>{r.court && <small>{r.court}</small>}</span>
                     </label>
                   </li>
                 ))}
               </ul>
             </section>
-          ) : <p>No new cases in this file.</p>}
+          ) : <p>{tr('No new cases in this file.')}</p>}
           {!!names.length && (
             <section className="short-courts">
-              <h3>Your short court names (optional)</h3>
-              <p className="soft">For example MJM. They are used in the Diary and the print.</p>
+              <h3>{tr('Your short court names (optional)')}</h3>
+              <p className="soft">{tr('For example MJM. They are used in the Diary and the print.')}</p>
               {names.map((n) => (
                 <Field key={n} label={n}>
                   <input value={short[n] ?? ''} list="own-courts" maxLength={200} autoComplete="off" enterKeyHint="next"

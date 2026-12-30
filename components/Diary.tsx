@@ -1,7 +1,8 @@
 'use client';
 
+import { tr } from '@/lib/i18n';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
+import { addDays, fullDate, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
 import { FULL, isStar, loadOf } from '@/lib/load';
@@ -20,14 +21,10 @@ const after = (c: Case, h: Hearing) =>
 const before = (c: Case, h: Hearing) =>
   c.hearings.filter((x) => x.date < h.date).sort((a, b) => b.date.localeCompare(a.date))[0];
 
-/** "Tuesday, 29 December 2026" */
-const fullDate = (day: string) =>
-  `${dayName(day)}, ${Number(day.slice(8))} ${new Date(`${day}T00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })} ${day.slice(0, 4)}`;
-
 /** Saved as a PDF, the file gets the page title as its name. */
 function print(day: string) {
   const title = document.title;
-  document.title = `Case Diary ${longDate(day)}`;
+  document.title = tr('Case Diary {0}', longDate(day));
   window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
   window.print();
 }
@@ -89,11 +86,11 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
           <b>{c.name}</b>
           <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>
           <small>{[h.court, isStar(stars, h.purpose) ? `★ ${h.purpose}` : h.purpose].filter(Boolean).join(' · ')}</small>
-          {h.source === 'ecourts' && <small>From eCourts</small>}
+          {h.source === 'ecourts' && <small>{tr('From eCourts')}</small>}
         </span>
         {h.date > now && <span className="end"><Icon name="forward" size={18} /></span>}
       </button>
-      {h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={`After court: ${c.name}`}>After court</button>}
+      {h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', c.name)}>{tr('After court')}</button>}
       {h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
     </li>
     );
@@ -117,26 +114,26 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   return (
     <>
       <section className="hero">
-        <p className="hero-label">Today, {longDate(now)}</p>
+        <p className="hero-label">{tr('Today, {0}', longDate(now))}</p>
         <p className="hero-number" style={{ '--chars': 12 } as React.CSSProperties}>
-          {todays.length ? `${todays.length} in court` : 'No court'}
+          {todays.length ? tr('{0} in court', todays.length) : tr('No court')}
         </p>
         <p className="soft">
-          {next ? `Next: ${next.c.name}, ${promiseWhen(next.h.date, now).toLowerCase()}` : 'No later date is entered.'}
+          {next ? tr('Next: {0}, {1}', next.c.name, promiseWhen(next.h.date, now).toLowerCase()) : tr('No later date is entered.')}
         </p>
       </section>
 
       {every.length > 0 && (
         <div className="filters">
           <CourtPick value={court} onChange={(c) => onFilter({ ...filter, court: c })} />
-          <Pick label="Order" value={filter.sort} onChange={(sort) => onFilter({ ...filter, sort })}
-            options={[['', 'Court A to Z'], ['az', 'Name A to Z'], ['za', 'Name Z to A'], ['purpose', 'Purpose A to Z']]} />
+          <Pick label={tr('Order')} value={filter.sort} onChange={(sort) => onFilter({ ...filter, sort })}
+            options={[['', tr('Court A to Z')], ['az', tr('Name A to Z')], ['za', tr('Name Z to A')], ['purpose', tr('Purpose A to Z')]]} />
         </div>
       )}
       <div className="diary">
       {missed.length > 0 && (
         <section className="block beside">
-          <h2>Next date not entered</h2>
+          <h2>{tr('Next date not entered')}</h2>
           <ul className="rows split">{missed.map(row)}</ul>
         </section>
       )}
@@ -145,12 +142,12 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
         <div className="month-head">
           <h2>{monthName(month)} {month.slice(0, 4)}</h2>
           <span>
-            <button onClick={() => setMonth(shift(month, -1))} aria-label="Previous month"><Icon name="back" /></button>
-            <button onClick={() => setMonth(shift(month, 1))} aria-label="Next month"><Icon name="forward" /></button>
+            <button onClick={() => setMonth(shift(month, -1))} aria-label={tr('Previous month')}><Icon name="back" /></button>
+            <button onClick={() => setMonth(shift(month, 1))} aria-label={tr('Next month')}><Icon name="forward" /></button>
           </span>
         </div>
         <div className="days">
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <abbr key={d}>{d}</abbr>)}
+          {[tr('Sun'), tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat')].map((d) => <abbr key={d}>{d}</abbr>)}
           {dates.map((d, i) => {
             const n = on(d).length;
             const key = starred.get(d) ?? 0;
@@ -158,7 +155,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
             return (
               <button key={d} className={d === now ? 'now' : undefined} aria-pressed={d === day} onClick={() => onPick(d)}
                 style={i ? undefined : { gridColumnStart: weekday(d) + 1 }}
-                aria-label={`${longDate(d)}, ${n} in court${load && `, ${key} important, ${load === 'full' ? 'full' : 'nearly full'}`}`}>
+                aria-label={tr('{0}, {1} in court', longDate(d), n) + (load && tr(load === 'full' ? tr(', {0} important, full') : tr(', {0} important, nearly full'), key))}>
                 {Number(d.slice(8))}
                 {(n > 0 || load) && <i className={load || undefined}>{n}</i>}
               </button>
@@ -175,29 +172,29 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
           </div>
           {list.length > 0 && (
             <span className="chips">
-              <button className="chip" onClick={() => print(day)}><Icon name="print" size={18} />Print</button>
-              <select className="chip" aria-label="Paper size" value={paper} onChange={(e) => { setPaper(e.target.value as Paper); localStorage.setItem('paper', e.target.value); }}>
-                {Object.entries(PAPERS).map(([id, p]) => <option key={id} value={id}>{p.name} paper</option>)}
+              <button className="chip" onClick={() => print(day)}><Icon name="print" size={18} />{tr('Print')}</button>
+              <select className="chip" aria-label={tr('Paper size')} value={paper} onChange={(e) => { setPaper(e.target.value as Paper); localStorage.setItem('paper', e.target.value); }}>
+                {Object.entries(PAPERS).map(([id, p]) => <option key={id} value={id}>{tr('{0} paper', p.name)}</option>)}
               </select>
-              <a className="chip" href={dayListLink(day, list)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Send list</a>
+              <a className="chip" href={dayListLink(day, list)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />{tr('Send list')}</a>
             </span>
           )}
         </div>
         {loadOf(heavy) && (
-          <p className={`load ${loadOf(heavy)}`}>{heavy} important cases on this day. {heavy >= FULL ? 'The diary is full.' : 'Nearly full.'}</p>
+          <p className={`load ${loadOf(heavy)}`}>{tr('{0} important cases on this day.', heavy)} {heavy >= FULL ? tr('The diary is full.') : tr('Nearly full.')}</p>
         )}
         {list.length ? (
           <DaySheet list={steady} cases={cases} send={send} say={say} onOpen={onOpen} onClose={onClose} />
         ) : (
           <p className="nothing">
-            {court ? 'No case of this court on this day.' : 'No court this day.'} <button className="when" onClick={onAdd}>{cases.length ? 'Add court date' : 'Add a case first'}</button>
+            {court ? tr('No case of this court on this day.') : tr('No court this day.')} <button className="when" onClick={onAdd}>{cases.length ? tr('Add court date') : tr('Add a case first')}</button>
           </p>
         )}
       </section>
 
       {coming.length > 0 && (
         <section className={missed.length ? 'block' : 'block beside'}>
-          <h2>Coming up</h2>
+          <h2>{tr('Coming up')}</h2>
           <ul className="rows split">{coming.slice(0, 10).map(row)}</ul>
         </section>
       )}

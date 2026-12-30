@@ -1,5 +1,6 @@
 'use client';
 
+import { tr } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { saveAlerts, stopAlerts, testAlert } from '@/app/actions';
 import { Icon } from './ui';
@@ -35,9 +36,9 @@ export function Alerts({ alertKey, say }: { alertKey: string; say: (text: string
     const ready = await navigator.serviceWorker.ready;
     const sub = await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: alertKey });
     const r = await saveAlerts(sub.toJSON());
-    if (!r.ok) throw new Error(r.error);
+    if (!r.ok) throw new Error(tr(r.error));
     setState('on');
-    say('Evening alert is on');
+    say(tr('Evening alert is on'));
   }
 
   async function turnOff() {
@@ -47,39 +48,39 @@ export function Alerts({ alertKey, say }: { alertKey: string; say: (text: string
       await sub.unsubscribe();
     }
     setState('off');
-    say('Evening alert is off');
+    say(tr('Evening alert is off'));
   }
 
   async function test() {
     const r = await testAlert();
-    say(r.ok ? 'Sent. It should appear in a few seconds.' : r.error);
+    say(r.ok ? tr('Sent. It should appear in a few seconds.') : tr(r.error));
   }
 
   const run = (job: () => Promise<void>) => async () => {
     setBusy(true);
-    await job().catch((e) => say(e instanceof Error && e.message ? e.message : 'Not done. Check the internet connection.'));
+    await job().catch((e) => say(e instanceof Error && e.message ? e.message : tr('Not done. Check the internet connection.')));
     setBusy(false);
   };
 
   const text = {
-    checking: 'Checking…',
-    unsupported: 'On iPhone, open the app from its Home Screen icon to turn this on.',
-    blocked: 'Alerts are blocked. Allow them for Case Diary in the phone’s Settings, under Notifications.',
-    off: 'Tomorrow’s court list and promised payments, every evening around 8 pm.',
-    on: 'On. Comes every evening around 8 pm.',
+    checking: tr('Checking…'),
+    unsupported: tr('On iPhone, open the app from its Home Screen icon to turn this on.'),
+    blocked: tr('Alerts are blocked. Allow them for Case Diary in the phone’s Settings, under Notifications.'),
+    off: tr('Tomorrow’s court list and promised payments, every evening around 8 pm.'),
+    on: tr('On. Comes every evening around 8 pm.'),
   }[state];
 
   return (
     <section className="block">
-      <h2>Evening alert</h2>
+      <h2>{tr('Evening alert')}</h2>
       <ul className="rows split">
         <li>
-          <div className="info"><b>Tomorrow’s list</b><small>{text}</small></div>
-          {state === 'off' && <button className="chip" disabled={busy} onClick={run(turnOn)}>Turn on</button>}
-          {state === 'on' && <button className="chip" disabled={busy} onClick={run(turnOff)}>Turn off</button>}
+          <div className="info"><b>{tr('Tomorrow’s list')}</b><small>{text}</small></div>
+          {state === 'off' && <button className="chip" disabled={busy} onClick={run(turnOn)}>{tr('Turn on')}</button>}
+          {state === 'on' && <button className="chip" disabled={busy} onClick={run(turnOff)}>{tr('Turn off')}</button>}
         </li>
         {state === 'on' && (
-          <li><button disabled={busy} onClick={run(test)}><b>Send tonight’s alert now</b><Icon name="forward" size={18} /></button></li>
+          <li><button disabled={busy} onClick={run(test)}><b>{tr('Send tonight’s alert now')}</b><Icon name="forward" size={18} /></button></li>
         )}
       </ul>
     </section>

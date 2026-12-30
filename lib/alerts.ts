@@ -2,13 +2,14 @@ import 'server-only';
 import { generateRequestDetails } from 'web-push';
 import { query } from './db';
 import { addDays } from './format';
+import { setLang, tr, trn } from './i18n';
 import type { Case } from './types';
 
 export type Alert = { title: string; body: string };
 
 const names = (list: Case[]) => {
   const shown = list.slice(0, 4).map((c) => c.name).join(', ');
-  return list.length > 4 ? `${shown} and ${list.length - 4} more` : shown;
+  return list.length > 4 ? tr('{0} and {1} more', shown, list.length - 4) : shown;
 };
 
 /** What the evening alert says, or null when there is nothing to say. Never shows amounts. */
@@ -19,28 +20,37 @@ export function tomorrowAlert(cases: Case[], now: string, news: string[] = []): 
   const missed = cases.flatMap((c) => c.hearings).filter((h) => h.date <= now && !h.closed).length;
   if (!court.length && !promised.length && !missed && !news.length) return null;
   return {
-    title: court.length ? `Tomorrow: ${court.length} in court` : 'Tomorrow: no court',
+    title: court.length ? tr('Tomorrow: {0} in court', court.length) : tr('Tomorrow: no court'),
     body: [
       names(court),
-      promised.length ? `Payment promised: ${names(promised)}` : '',
-      missed ? `Next date not entered for ${missed} court ${missed === 1 ? 'date' : 'dates'}` : '',
+      promised.length ? tr('Payment promised: {0}', names(promised)) : '',
+      missed ? trn(missed, 'Next date not entered for {0} court date', 'Next date not entered for {0} court dates') : '',
       ...news,
     ].filter(Boolean).join('\n'),
   };
 }
 
 /** Sends to every phone with alerts on. Returns how many accepted it. */
-export async function sendAlert(alert: Alert) {
+export async function sendAlert(make: () => Alert | null) {
+  // Each phone gets it in its own language
+  const texts = { en: '', hi: '' };
+  for (const l of ['en', 'hi'] as const) {
+    setLang(l);
+    const alert = make();
+    texts[l] = alert ? JSON.stringify(alert) : '';
+  }
+  setLang('en');
+  if (!texts.en) return 0;
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   if (!publicKey || !privateKey) return 0;
-  const subs = await query('select endpoint, p256dh, auth from push_subscriptions');
+  const subs = await query('select endpoint, p256dh, auth, lang from push_subscriptions');
   const results = await Promise.all(
     subs.map(async (s) => {
       try {
         const r = generateRequestDetails(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify(alert),
+          texts[s.lang === 'hi' ? 'hi' : 'en'],
           {
             TTL: 6 * 3600,
             urgency: 'high',

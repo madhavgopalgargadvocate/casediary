@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts';
 import { longDate, niceDate, rupees } from './format';
 import type { Case, Hearing } from './types';
 
@@ -7,11 +8,11 @@ const link = (lines: string[], mobile = '') => `https://wa.me/${mobile}?text=${e
 /** A receipt for one payment. `pending` is what is left after it. */
 export function receiptLink(c: Case, p: { amount: number; date: string; note: string }, pending: number, owner: string) {
   return link([
-    '*Payment received*',
-    `${rupees(p.amount)} on ${niceDate(p.date)}`,
+    tr('*Payment received*'),
+    tr('{0} on {1}', rupees(p.amount), niceDate(p.date)),
     ...(p.note ? [p.note] : []),
-    `For: ${c.name}`,
-    ...(c.total ? [pending > 0 ? `Pending: ${rupees(pending)}` : 'Nothing is pending. Thank you.'] : []),
+    tr('For: {0}', c.name),
+    ...(c.total ? [pending > 0 ? tr('Pending: {0}', rupees(pending)) : tr('Nothing is pending. Thank you.')] : []),
     ...(owner ? ['', owner] : []),
   ], c.mobile);
 }
@@ -20,24 +21,24 @@ export function receiptLink(c: Case, p: { amount: number; date: string; note: st
 export function statementLink(c: Case) {
   return link([
     `*${c.name}*`,
-    `Date: ${niceDate(c.date)}`,
-    ...(c.total ? [`Total: ${rupees(c.total)}`] : []),
+    tr('Date: {0}', niceDate(c.date)),
+    ...(c.total ? [tr('Total: {0}', rupees(c.total))] : []),
     '',
     ...(c.payments.length
-      ? ['Payments received:', ...[...c.payments].reverse().map((p) => `${niceDate(p.date)}: ${rupees(p.amount)}`), '']
+      ? [tr('Payments received:'), ...[...c.payments].reverse().map((p) => `${niceDate(p.date)}: ${rupees(p.amount)}`), '']
       : []),
-    `Received: ${rupees(c.received)}`,
-    ...(c.total ? [`*Pending: ${rupees(c.pending)}*`] : []),
+    tr('Received: {0}', rupees(c.received)),
+    ...(c.total ? [tr('*Pending: {0}*', rupees(c.pending))] : []),
   ], c.mobile);
 }
 
 /** Tells the client the court date. */
 export function hearingLink(c: Case, h: Hearing, owner: string) {
   return link([
-    'Hello,',
-    `The next court date in ${c.name} is *${longDate(h.date)}*.`,
-    ...(h.court ? [`Court: ${h.court}`] : []),
-    ...(h.purpose ? [`For: ${h.purpose}`] : []),
+    tr('Hello,'),
+    tr('The next court date in {0} is *{1}*.', c.name, longDate(h.date)),
+    ...(h.court ? [tr('Court: {0}', h.court)] : []),
+    ...(h.purpose ? [tr('For: {0}', h.purpose)] : []),
     ...(owner ? ['', owner] : []),
   ], c.mobile);
 }
@@ -45,23 +46,23 @@ export function hearingLink(c: Case, h: Hearing, owner: string) {
 /** The whole day's list, for a junior or clerk. */
 export function dayListLink(day: string, list: { c: Case; h: Hearing }[]) {
   return link([
-    `*Court list, ${longDate(day)}*`,
+    tr('*Court list, {0}*', longDate(day)),
     ...list.flatMap(({ c, h }, i) => ['', `${i + 1}. *${c.name}*`, ...[h.court, h.purpose].filter(Boolean)]),
   ]);
 }
 
 export function reminderLink(c: Case, owner: string, upi: string) {
   return link([
-    'Hello,',
-    `This is a gentle reminder about ${c.name}.`,
+    tr('Hello,'),
+    tr('This is a gentle reminder about {0}.', c.name),
     '',
-    `Total: ${rupees(c.total)}`,
-    `Received: ${rupees(c.received)}`,
-    `*Pending: ${rupees(c.pending)}*`,
-    ...(c.promised ? [`Promised date: ${niceDate(c.promised)}`] : []),
+    tr('Total: {0}', rupees(c.total)),
+    tr('Received: {0}', rupees(c.received)),
+    tr('*Pending: {0}*', rupees(c.pending)),
+    ...(c.promised ? [tr('Promised date: {0}', niceDate(c.promised))] : []),
     '',
-    ...(upi ? [`UPI ID: ${upi}`] : []),
-    'Kindly arrange the payment. Thank you.',
+    ...(upi ? [tr('UPI ID: {0}', upi)] : []),
+    tr('Kindly arrange the payment. Thank you.'),
     ...(owner ? [owner] : []),
   ], c.mobile);
 }

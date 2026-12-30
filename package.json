@@ -9,7 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/icons.mjs",
-    "test:e2e": "node tests/e2e.mjs"
+    "test:e2e": "node tests/e2e.mjs",
+    "test:rulings": "node tests/rulings.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

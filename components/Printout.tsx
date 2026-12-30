@@ -1,5 +1,6 @@
 'use client';
 
+import { tr } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { showMobile } from '@/lib/format';
 import { layout, pages, PAPERS, type Measure, type Paper } from '@/lib/paper';
@@ -46,19 +47,19 @@ export function Printout({ title, samvat, list, paper }: {
       {sheets.map((rows, n) => (
         <div className="paper" key={n}>
           <header>
-            <span>{sheets.length > 1 && `Page ${n + 1} of ${sheets.length}`}</span>
+            <span>{sheets.length > 1 && tr('Page {0} of {1}', n + 1, sheets.length)}</span>
             <h1>{title}</h1>
             {samvat && (
               <p>
                 <b lang="hi">{samvat.hindi}</b>
-                <span>{samvat.english}, Vikram Samvat {samvat.samvat}</span>
+                <span>{tr('{0}, Vikram Samvat {1}', samvat.english, samvat.samvat)}</span>
               </p>
             )}
           </header>
           <table>
             <colgroup>{columns.map((w, i) => <col key={i} style={{ width: `${(w / all) * 100}%` }} />)}</colgroup>
             <thead>
-              <tr><th>Next date</th><th>Court</th><th>Party Name</th><th>Purpose</th><th>Last date</th><th>Contact no.</th></tr>
+              <tr><th>{tr('Next date')}</th><th>{tr('Court')}</th><th>{tr('Party Name')}</th><th>{tr('Purpose')}</th><th>{tr('Last date')}</th><th>{tr('Contact no.')}</th></tr>
             </thead>
             <tbody>
               {rows.map((r, i) => r ? (

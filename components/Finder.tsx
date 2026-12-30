@@ -1,5 +1,6 @@
 'use client';
 
+import { tr } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { findByCnr, findCases, findStates } from '@/app/actions';
 import type { CourtDetails, FoundCase, SearchBy } from '@/lib/ecourts';
@@ -32,7 +33,7 @@ export function usePlace(open: boolean, onError: (text: string) => void) {
       setState(String(place.state ?? ''));
       setDistrict(String(place.district ?? ''));
     } catch { /* nothing remembered */ }
-    findStates().then((r) => { if (r?.ok) setStates(r.data); else if (r) onError(r.error); }, () => {});
+    findStates().then((r) => { if (r?.ok) setStates(r.data); else if (r) onError(tr(r.error)); }, () => {});
   }, [open]);
   const place = { state, district: state ? district.trim() : '' };
   return {
@@ -40,14 +41,14 @@ export function usePlace(open: boolean, onError: (text: string) => void) {
     remember: () => { try { localStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* private browsing */ } },
     fields: (
       <>
-        <Field label="State">
+        <Field label={tr('State')}>
           <select value={state} onChange={(e) => { setState(e.target.value); setDistrict(''); }}>
-            <option value="">All India</option>
+            <option value="">{tr('All India')}</option>
             {states.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
         </Field>
         {state && (
-          <Field label="District (optional)">
+          <Field label={tr('District (optional)')}>
             <input value={district} onChange={(e) => setDistrict(e.target.value)} maxLength={60} autoComplete="off" autoCapitalize="words" enterKeyHint="search" />
           </Field>
         )}
@@ -94,7 +95,7 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
     working.current = true;
     setBusy(what);
     setError('');
-    const problem = await job().catch(() => 'Check the internet connection and try again.');
+    const problem = await job().catch(() => tr('Check the internet connection and try again.'));
     working.current = false;
     setBusy('');
     if (problem) setError(problem);
@@ -103,11 +104,11 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
   const take = (cnr: string) => work(cnr, async () => {
     const r = await findByCnr(cnr);
     if (!r) return null;
-    if (!r.ok) return r.error;
+    if (!r.ok) return tr(r.error);
     const f = r.data;
     const client = names(f.advocates[0], owner) ? f.parties[0] : names(f.advocates[1], owner) ? f.parties[1] : '';
     onFill({ ...f, cnr: cleanCnr(cnr)!, client });
-    setDone(`Filled in from eCourts. ${f.next ? '' : 'It gives no coming date. '}${f.fresh ? '' : 'eCourts was slow, so this may be a few days old. '}Check it, then tap Save.`);
+    setDone([tr('Filled in from eCourts.'), !f.next && tr('It gives no coming date.'), !f.fresh && tr('eCourts was slow, so this may be a few days old.'), tr('Check it, then tap Save.')].filter(Boolean).join(' '));
     setOpen(false);
     return null;
   });
@@ -116,7 +117,7 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
     if (page === 1) setFound(null);
     const r = await findCases({ by: by as SearchBy, text, ...place, running, page });
     if (!r) return null;
-    if (!r.ok) return r.error;
+    if (!r.ok) return tr(r.error);
     remember();
     setFound((old) => ({ ...r.data, page, cases: page > 1 && old ? [...old.cases, ...r.data.cases] : r.data.cases }));
     return null;
@@ -134,13 +135,13 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
       <div className="finder-top">
         {done && <p className="soft" role="status">{done}</p>}
         <button type="button" className="button quiet" onClick={() => { setOpen(true); setDone(''); if (!text) setText(start.trim()); }}>
-          <Icon name="search" size={20} />{done ? 'Find another on eCourts' : 'Find on eCourts and fill in'}
+          <Icon name="search" size={20} />{done ? tr('Find another on eCourts') : tr('Find on eCourts and fill in')}
         </button>
       </div>
     );
 
   return (
-    <section className="finder" aria-label="Find on eCourts" onKeyDown={(e) => {
+    <section className="finder" aria-label={tr('Find on eCourts')} onKeyDown={(e) => {
       // Enter searches. It must not save the case.
       if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
       e.preventDefault();
@@ -148,44 +149,44 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
     }}>
       <div className="chips">
         {(Object.keys(LABELS) as By[]).map((b) => (
-          <button key={b} type="button" className="chip" aria-pressed={by === b} onClick={() => choose(b)}>{LABELS[b]}</button>
+          <button key={b} type="button" className="chip" aria-pressed={by === b} onClick={() => choose(b)}>{tr(LABELS[b])}</button>
         ))}
       </div>
-      <Field label={`Search by ${LABELS[by].replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase())}`} hint={by === 'number' ? 'Number and year, like 77/2026.' : undefined}>
+      <Field label={tr('Search by {0}', tr(LABELS[by]).replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase()))} hint={by === 'number' ? tr('Number and year, like 77/2026.') : undefined}>
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} autoComplete="off" autoCorrect="off" spellCheck={false}
           autoCapitalize={by === 'cnr' ? 'characters' : 'words'} enterKeyHint="search" />
       </Field>
       {by !== 'cnr' && (
         <>
           {fields}
-          <label className="tick"><input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />Running cases only</label>
+          <label className="tick"><input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />{tr('Running cases only')}</label>
         </>
       )}
       <button type="button" className="button" disabled={!!busy || !text.trim()} onClick={go}>
-        {busy === 'search' ? 'Searching…' : busy && busy !== 'more' ? 'Getting details, up to 40 seconds…' : by === 'cnr' ? 'Get details' : 'Search'}
+        {busy === 'search' ? tr('Searching…') : busy && busy !== 'more' ? tr('Getting details, up to 40 seconds…') : by === 'cnr' ? tr('Get details') : tr('Search')}
       </button>
       {error && <p className="warn" role="alert">{error}</p>}
       {found && (
         <ul className="found-cases">
-          {!found.cases.length && <li className="soft">No case found. Try another spelling, or fewer words.</li>}
+          {!found.cases.length && <li className="soft">{tr('No case found. Try another spelling, or fewer words.')}</li>}
           {found.cases.map((c) => {
             const have = c.cnr !== own && cnrs.includes(c.cnr);
             return (
               <li key={c.cnr}>
                 <button type="button" disabled={have || !!busy} onClick={() => take(c.cnr)}>
                   <b>{c.name}</b>
-                  <small>{[c.caseNo, c.over ? 'Disposed' : c.next && `Next ${longDate(c.next)}`].filter(Boolean).join(' · ')}</small>
-                  <small>{c.cnr}{have && ' · Already in your cases'}</small>
-                  {busy === c.cnr && <small className="warn">Getting details, up to 40 seconds…</small>}
+                  <small>{[c.caseNo, c.over ? tr('Disposed') : c.next && tr('Next {0}', longDate(c.next))].filter(Boolean).join(' · ')}</small>
+                  <small>{c.cnr}{have && tr(' · Already in your cases')}</small>
+                  {busy === c.cnr && <small className="warn">{tr('Getting details, up to 40 seconds…')}</small>}
                 </button>
               </li>
             );
           })}
-          {found.more && <li><button type="button" className="chip" disabled={!!busy} onClick={() => search(found.page + 1)}>{busy === 'more' ? 'Loading…' : 'Show more'}</button></li>}
+          {found.more && <li><button type="button" className="chip" disabled={!!busy} onClick={() => search(found.page + 1)}>{busy === 'more' ? tr('Loading…') : tr('Show more')}</button></li>}
         </ul>
       )}
-      <p className="soft">Searches ecourtsindia.com, a private company, and uses a little of your credit there.</p>
-      <button type="button" className="chip plain" onClick={() => setOpen(false)}>Close search</button>
+      <p className="soft">{tr('Searches ecourtsindia.com, a private company, and uses a little of your credit there.')}</p>
+      <button type="button" className="chip plain" onClick={() => setOpen(false)}>{tr('Close search')}</button>
     </section>
   );
 }

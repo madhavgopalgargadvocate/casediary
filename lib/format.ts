@@ -1,3 +1,5 @@
+import { tr, trn } from './i18n.ts';
+
 const ZONE = 'Asia/Kolkata';
 
 /** Today in India as YYYY-MM-DD, wherever the server runs. */
@@ -20,17 +22,17 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** "2026-12-28" -> "28 Dec 2026" */
 export function niceDate(day: string) {
   const [y, m, d] = day.split('-').map(Number);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
+  return `${d} ${tr(MONTHS[m - 1])} ${y}`;
 }
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** 0 for Sunday */
 export const weekday = (day: string) => new Date(day + 'T00:00:00Z').getUTCDay();
-export const dayName = (day: string) => DAYS[weekday(day)];
+export const dayName = (day: string) => tr(DAYS[weekday(day)]);
 
 /** "2026-12-28" -> "Mon, 28 Dec 2026" */
-export const longDate = (day: string) => `${dayName(day).slice(0, 3)}, ${niceDate(day)}`;
+export const longDate = (day: string) => `${tr(DAYS[weekday(day)].slice(0, 3))}, ${niceDate(day)}`;
 
 /** "+91 98765-43210", "09876543210" -> "919876543210". Null when it is not a mobile number. */
 export function cleanMobile(text: string) {
@@ -63,7 +65,12 @@ export const isDay = (v: unknown): v is string =>
   !Number.isNaN(Date.parse(v)) &&
   new Date(v).toISOString().startsWith(v);
 
-export const monthName = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1];
+export const monthName = (month: string) => tr(MONTHS[Number(month.slice(5, 7)) - 1]);
+
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Tuesday, 29 December 2026" */
+export const fullDate = (day: string) => `${dayName(day)}, ${Number(day.slice(8))} ${tr(FULL_MONTHS[Number(day.slice(5, 7)) - 1])} ${day.slice(0, 4)}`;
 
 /** The last n months as YYYY-MM, oldest first. */
 export function lastMonths(day: string, n: number) {
@@ -76,8 +83,8 @@ export function lastMonths(day: string, n: number) {
 /** How a promised day reads today: "5 days late", "Today", "Tomorrow", "In 4 days" */
 export function promiseWhen(day: string, now: string) {
   const n = daysBetween(now, day);
-  if (n < 0) return n === -1 ? '1 day late' : `${-n} days late`;
-  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
+  if (n < 0) return trn(-n, '1 day late', '{0} days late');
+  return n === 0 ? tr('Today') : n === 1 ? tr('Tomorrow') : tr('In {0} days', n);
 }
 
 /** 1250000 -> "₹12,50,000" */
@@ -87,9 +94,9 @@ export const rupees = (n: number) =>
 /** 1250000 -> "12.5 lakh". Cuts instead of rounding up, so it never overstates. */
 export function inWords(n: number) {
   const cut = (x: number) => String(Math.floor(x * 100 + 1e-6) / 100);
-  if (n >= 1e7) return cut(n / 1e7) + ' crore';
-  if (n >= 1e5) return cut(n / 1e5) + ' lakh';
-  if (n >= 1e3) return cut(n / 1e3) + ' thousand';
+  if (n >= 1e7) return cut(n / 1e7) + tr(' crore');
+  if (n >= 1e5) return cut(n / 1e5) + tr(' lakh');
+  if (n >= 1e3) return cut(n / 1e3) + tr(' thousand');
   return '';
 }
 

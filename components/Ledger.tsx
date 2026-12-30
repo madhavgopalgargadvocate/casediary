@@ -1,5 +1,6 @@
 'use client';
 
+import { setLang, tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, starPurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
@@ -14,6 +15,7 @@ import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingShee
 import { ImportSheet } from './ImportSheet';
 import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
+import { Rulings } from './Rulings';
 import { datesFor, keepAlerts, Settings, usedBy } from './Settings';
 import { Confirm, Courts, HideAmounts, Icon, Purposes, Room, Staff } from './ui';
 
@@ -36,10 +38,8 @@ type Open =
 
 type Ask = { title: string; text: string; action: string; onYes: () => void; onNo?: () => void } | null;
 
-const TABS = { cases: 'Cases', diary: 'Diary', overview: 'Overview', settings: 'Settings' };
+const TABS = { cases: 'Cases', diary: 'Diary', rulings: 'Rulings', overview: 'Overview', settings: 'Settings' };
 type Tab = keyof typeof TABS;
-
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Something is typed in the diary list and not saved yet */
 const typing = () => !!document.querySelector('main [data-typed]');
@@ -48,10 +48,12 @@ type Toast = { text: string; undo?: () => void; link?: { label: string; href: st
 
 const greeting = () => {
   const h = hourNow();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return h < 12 ? tr('Good morning') : h < 17 ? tr('Good afternoon') : tr('Good evening');
 };
 
-export function Ledger({ initial, initialCourts, initialPurposes, initialStars, profile, alertKey, version }: {
+export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, initialStars, profile, alertKey, version }: {
+  lang: Lang;
+  theme: Theme;
   initial: Case[];
   initialCourts: string[];
   initialPurposes: string[];
@@ -61,6 +63,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
   /** Changes with every update of the app */
   version: string;
 }) {
+  setLang(lang);
   const [cases, setCases] = useState(initial);
   const [courts, setCourts] = useState(initialCourts);
   const [purposes, setPurposes] = useState(initialPurposes);
@@ -85,6 +88,8 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
   const asked = params.get('tab') ?? '';
   const tab: Tab = Object.hasOwn(TABS, asked) && !(staff && asked === 'overview') ? (asked as Tab) : 'cases';
   const current = cases.find((c) => c.id === Number(params.get('case')));
+  const reading = !current && tab === 'rulings' ? Number(params.get('doc')) || 0 : 0;
+  const [rulingsChanged, setRulingsChanged] = useState(0);
   const listScroll = useRef(0);
   const pushed = useRef(false);
 
@@ -104,6 +109,11 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     else go('replaceState', tabUrl);
     pushed.current = false;
   }
+  /** Opens a file of rulings at one place. Moving on inside it keeps the way back to the results. */
+  function read(doc: number, at?: number) {
+    if (!reading) { listScroll.current = window.scrollY; pushed.current = true; }
+    go(reading ? 'replaceState' : 'pushState', `/?tab=rulings&doc=${doc}${at === undefined ? '' : `&at=${at}`}`);
+  }
   function showTab(next: Tab) {
     pushed.current = false;
     listScroll.current = 0;
@@ -111,7 +121,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     window.scrollTo(0, 0);
   }
 
-  const currentId = current?.id;
+  const currentId = current?.id ?? (reading ? `doc${reading}` : undefined);
   useLayoutEffect(() => {
     window.scrollTo(0, currentId ? 0 : listScroll.current);
   }, [currentId]);
@@ -154,7 +164,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     try {
       const r = await change();
       if (!r) return null; // signed out, the PIN screen is opening
-      if (!r.ok) return r.error;
+      if (!r.ok) return tr(r.error);
       setCases(r.cases);
       if (r.courts) setCourts(r.courts);
       if (r.purposes) setPurposes(r.purposes);
@@ -162,7 +172,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
       done(r.id);
       return null;
     } catch {
-      return 'Not saved. Check the internet connection and try again.';
+      return tr('Not saved. Check the internet connection and try again.');
     }
   }
 
@@ -171,20 +181,20 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     const p = kind === 'payment' ? cases.flatMap((x) => x.payments).find((x) => x.id === id) : undefined;
     const h = kind === 'hearing' ? cases.flatMap((x) => x.hearings).find((x) => x.id === id) : undefined;
     const f = kind === 'file' ? cases.flatMap((x) => x.files).find((x) => x.id === id) : undefined;
-    const back = 'You can bring it back from Settings.';
+    const back = tr('You can bring it back from Settings.');
     setAsk({
-      action: 'Delete',
+      action: tr('Delete'),
       onYes: () => remove(kind, id),
       ...(kind === 'case'
         ? {
-            title: `Delete ${c?.name ?? 'this case'}?`,
-            text: `This also removes its ${count(c?.payments.length ?? 0, 'payment', 'payments')}, ${count(c?.hearings.length ?? 0, 'court date', 'court dates')} and ${count(c?.files.length ?? 0, 'file', 'files')}. ${back}`,
+            title: tr('Delete {0}?', c?.name),
+            text: `${tr('This also removes its payments ({0}), court dates ({1}) and files ({2}).', c?.payments.length, c?.hearings.length, c?.files.length)} ${back}`,
           }
         : p
-          ? { title: 'Delete this payment?', text: `${hidden ? 'The payment' : rupees(p.amount)} received on ${niceDate(p.date)}. ${back}` }
+          ? { title: tr('Delete this payment?'), text: `${tr('{0} received on {1}.', hidden ? tr('The payment') : rupees(p.amount), niceDate(p.date))} ${back}` }
           : f
-            ? { title: `Delete ${f.name}?`, text: 'You can bring it back from Settings for 30 days. After that it is erased.' }
-          : { title: 'Delete this court date?', text: `${h ? longDate(h.date) : ''}. ${back}` }),
+            ? { title: tr('Delete {0}?', f.name), text: tr('You can bring it back from Settings for 30 days. After that it is erased.') }
+          : { title: tr('Delete this court date?'), text: `${h ? longDate(h.date) : ''}. ${back}` }),
     });
   }
 
@@ -193,17 +203,18 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     setOpen(null);
     const error = await send(() => setDeleted(kind, id, true), () => {
       if (kind === 'case') closeCase();
-      say({ case: 'Case deleted', payment: 'Payment deleted', hearing: 'Court date deleted', file: 'File deleted' }[kind], async () => {
-        const problem = await send(() => setDeleted(kind, id, false), () => say('Restored'));
+      say({ case: tr('Case deleted'), payment: tr('Payment deleted'), hearing: tr('Court date deleted'), file: tr('File deleted'), ruling: tr('File deleted') }[kind], async () => {
+        const problem = await send(() => setDeleted(kind, id, false), () => { say(tr('Restored')); setRulingsChanged((n) => n + 1); });
         if (problem) say(problem);
       });
+      if (kind === 'ruling') { if (reading) closeCase(); setRulingsChanged((n) => n + 1); }
     });
     if (error) say(error);
   }
 
   async function dropCourt(court: string) {
     setOpen(null);
-    const problem = await send(() => removeCourt(court), () => say('Court removed'));
+    const problem = await send(() => removeCourt(court), () => say(tr('Court removed')));
     if (problem) say(problem);
   }
 
@@ -215,9 +226,9 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     return new Promise((answer) => {
       const end = (yes: boolean) => () => { setAsk(null); answer(yes); };
       setAsk({
-        title: 'Your diary is full',
-        text: `${longDate(day)} already has ${there.length} important cases: ${names}${there.length > 5 ? ' and more' : ''}. Do you really want to add this one?`,
-        action: 'Add anyway',
+        title: tr('Your diary is full'),
+        text: tr('{0} already has {1} important cases: {2}. Do you really want to add this one?', longDate(day), there.length, names + (there.length > 5 ? tr(' and more') : '')),
+        action: tr('Add anyway'),
         onYes: end(true),
         onNo: end(false),
       });
@@ -225,13 +236,13 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
   };
 
   async function star(purpose: string, on: boolean) {
-    const problem = await send(() => starPurpose(purpose, on), () => say(on ? `${purpose} is marked important` : `${purpose} is not marked now`));
+    const problem = await send(() => starPurpose(purpose, on), () => say(on ? tr('{0} is marked important', purpose) : tr('{0} is not marked now', purpose)));
     if (problem) say(problem);
   }
 
   async function dropPurpose(purpose: string) {
     setOpen(null);
-    const problem = await send(() => removePurpose(purpose), () => say('Purpose removed'));
+    const problem = await send(() => removePurpose(purpose), () => say(tr('Purpose removed')));
     if (problem) say(problem);
   }
 
@@ -241,7 +252,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
       try {
         const body = await prepareFile(file);
         const photo = body !== file;
-        const name = photo ? `Photo ${niceDate(today())}${files.length > 1 ? ` (${saved + 1})` : ''}` : file.name.replace(/\.pdf$/i, '');
+        const name = photo ? tr('Photo {0}', niceDate(today())) + (files.length > 1 ? ` (${saved + 1})` : '') : file.name.replace(/\.pdf$/i, '');
         const key = newKey();
         const upload = () =>
           fetch(`/api/files?${new URLSearchParams({ case: String(caseId), key, name })}`, { method: 'POST', body })
@@ -249,10 +260,10 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
         const problem = await send(upload, () => { saved++; });
         if (problem) return say(problem);
       } catch (error) {
-        return say(error instanceof Error ? error.message : 'This file could not be added.');
+        return say(error instanceof Error ? error.message : tr('This file could not be added.'));
       }
     }
-    say(count(saved, 'file added', 'files added'));
+    say(trn(saved, '{0} file added', '{0} files added'));
   }
 
   async function addToCalendar(kind: 'promise' | 'hearing', id: number) {
@@ -260,13 +271,14 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
       const link = await calendarLink(kind, id);
       if (link) window.location.assign(link);
     } catch {
-      say('Could not open the calendar. Check the internet connection.');
+      say(tr('Could not open the calendar. Check the internet connection.'));
     }
   }
 
   // The plus button adds what the screen is about.
   function add() {
-    if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
+    if (tab === 'rulings') document.getElementById('word-file')?.click();
+    else if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
     else setOpen({ sheet: 'case' });
   }
 
@@ -284,19 +296,19 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
     <Room value={{ stars, ask: askRoom }}>
     <HideAmounts value={hidden}>
       <header className="topbar">
-        {current ? (
-          <button className="text-button" onClick={closeCase}><Icon name="back" />{TABS[tab]}</button>
+        {current || reading ? (
+          <button className="text-button" onClick={closeCase}><Icon name="back" />{tr(TABS[tab])}</button>
         ) : (
           <div>
-            <p suppressHydrationWarning>{greeting()}{staff ? ', Staff' : owner && `, ${owner.split(' ')[0]}`}</p>
-            <h1>{TABS[tab]}</h1>
+            <p suppressHydrationWarning>{greeting()}{staff ? tr(', Staff') : owner && `, ${owner.split(' ')[0]}`}</p>
+            <h1>{tr(TABS[tab])}</h1>
           </div>
         )}
         <span className="topbar-end">
-          {!staff && <button className="icon-button" onClick={toggleHidden} aria-pressed={hidden} aria-label="Hide amounts">
+          {!staff && <button className="icon-button" onClick={toggleHidden} aria-pressed={hidden} aria-label={tr('Hide amounts')}>
             <Icon name={hidden ? 'eyeOff' : 'eye'} />
           </button>}
-          {current && <button className="text-button" onClick={() => setOpen({ sheet: 'case', item: current })}>Edit</button>}
+          {current && <button className="text-button" onClick={() => setOpen({ sheet: 'case', item: current })}>{tr('Edit')}</button>}
         </span>
       </header>
 
@@ -304,11 +316,11 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
         {current ? (
           <CaseDetail canCheck={autoCheck !== null}
             onCheck={async () => {
-              const problem = await send(() => checkEcourts(current.id), () => say('eCourts checked'));
+              const problem = await send(() => checkEcourts(current.id), () => say(tr('eCourts checked')));
               if (problem) say(problem);
             }}
             onUseEcourts={async () => {
-              const problem = await send(() => takeEcourtsDate(current.id), () => say('Court date changed'));
+              const problem = await send(() => takeEcourtsDate(current.id), () => say(tr('Court date changed')));
               if (problem) say(problem);
             }}
             key={current.id} item={current} owner={owner} say={say}
@@ -330,10 +342,13 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
         ) : tab === 'diary' ? (
           <Diary cases={cases} filter={diaryFilter} onFilter={setDiaryFilter} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
             say={say}
-            onNext={(next) => say(`Next date ${longDate(next)}`)}
+            onNext={(next) => say(tr('Next date {0}', longDate(next)))}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
+        ) : tab === 'rulings' ? (
+          <Rulings doc={reading} at={params.has('at') ? Number(params.get('at')) : null} changed={rulingsChanged} say={say} onRead={read} onAsk={setAsk} onAsked={() => setAsk(null)}
+            onDelete={(file) => setAsk({ title: tr('Delete {0}?', file.name), text: tr('You can bring it back from Settings.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
         ) : tab === 'settings' ? (
-          <Settings cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings lang={lang} theme={theme} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -342,27 +357,30 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
       </main>
 
         {/* Inside a case a phone hides this. A laptop keeps it at the side. */}
-        <nav className={`tabbar${staff ? ' staff' : ''}${current ? ' in-case' : ''}`} aria-label="Main">
+        <nav className={`tabbar${staff ? ' staff' : ''}${current || reading ? ' in-case' : ''}`} aria-label={tr('Main')}>
           <button aria-current={tab === 'cases' ? 'page' : undefined} onClick={() => showTab('cases')}>
-            <Icon name="cases" />Cases
+            <Icon name="cases" />{tr('Cases')}
           </button>
           <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => showTab('diary')}>
-            <Icon name="diary" />Diary
+            <Icon name="diary" />{tr('Diary')}
           </button>
-          <button className="add" onClick={add} aria-label={tab === 'diary' && cases.length ? 'New court date' : 'New case'}><Icon name="plus" size={28} /></button>
+          <button className="add" onClick={add} aria-label={tab === 'rulings' ? tr('Add Word file') : tab === 'diary' && cases.length ? tr('New court date') : tr('New case')}><Icon name="plus" size={28} /></button>
+          <button aria-current={tab === 'rulings' ? 'page' : undefined} onClick={() => showTab('rulings')}>
+            <Icon name="book" />{tr('Rulings')}
+          </button>
           {!staff && <button aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => showTab('overview')}>
-            <Icon name="overview" />Overview
+            <Icon name="overview" />{tr('Overview')}
           </button>}
           <button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => showTab('settings')}>
-            <Icon name="settings" />Settings
+            <Icon name="settings" />{tr('Settings')}
           </button>
         </nav>
 
-      <div className={current ? 'toast low' : 'toast'} role="status">
+      <div className={current || reading ? 'toast low' : 'toast'} role="status">
         {toast && (
           <div key={toast.n}>
             {toast.text}
-            {toast.undo && <button onClick={() => { setToast(null); toast.undo?.(); }}>Undo</button>}
+            {toast.undo && <button onClick={() => { setToast(null); toast.undo?.(); }}>{tr('Undo')}</button>}
             {toast.link && <a href={toast.link.href} target="_blank" rel="noreferrer">{toast.link.label}</a>}
           </div>
         )}
@@ -374,7 +392,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
           onDelete={() => open.item && askDelete('case', open.item.id)}
           onSaved={(id) => {
             close();
-            say('Case saved');
+            say(tr('Case saved'));
             if (!open.item && id) openCase(id);
           }} />
       )}
@@ -383,26 +401,26 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
           onDelete={() => open.item && askDelete('payment', open.item.id)}
           onSaved={(paid, pending) => {
             close();
-            say('Payment saved', undefined, { label: 'Send receipt', href: receiptLink(open.of, paid, pending, owner) });
+            say(tr('Payment saved'), undefined, { label: tr('Send receipt'), href: receiptLink(open.of, paid, pending, owner) });
           }} />
       )}
       {open?.sheet === 'promise' && (
         <PromiseSheet of={open.of} send={send} onClose={close}
-          onSaved={() => { close(); say('Promised date saved'); }} />
+          onSaved={() => { close(); say(tr('Promised date saved')); }} />
       )}
       {open?.sheet === 'hearing' && (
         <HearingSheet cases={cases} of={open.of} item={open.item} day={open.day} send={send} onClose={close}
           onDelete={() => open.item && askDelete('hearing', open.item.id)}
-          onSaved={() => { close(); say('Court date saved'); }} />
+          onSaved={() => { close(); say(tr('Court date saved')); }} />
       )}
       {open?.sheet === 'close' && (
         <CloseSheet cases={cases} of={open.of} item={open.item} send={send} onClose={close}
-          onSaved={(next) => { close(); say(next ? `Next date ${longDate(next)}` : 'Saved'); }} />
+          onSaved={(next) => { close(); say(next ? tr('Next date {0}', longDate(next)) : tr('Saved')); }} />
       )}
       {open?.sheet === 'file' && (
         <FileSheet file={open.file} send={send} onClose={close}
           onDelete={() => askDelete('file', open.file.id)}
-          onSaved={() => { close(); say('File saved'); }} />
+          onSaved={() => { close(); say(tr('File saved')); }} />
       )}
       {open?.sheet === 'collect' && (
         <CollectSheet of={open.of} upi={upi} name={owner} onClose={close}
@@ -411,27 +429,27 @@ export function Ledger({ initial, initialCourts, initialPurposes, initialStars, 
       {open?.sheet === 'court' && (
         <CourtSheet court={open.court} used={open.court ? usedBy(cases, open.court) : 0} send={send} onClose={close}
           onDelete={() => open.court && dropCourt(open.court)}
-          onSaved={() => { close(); say('Court saved'); }} />
+          onSaved={() => { close(); say(tr('Court saved')); }} />
       )}
       {open?.sheet === 'purpose' && (
         <PurposeSheet purpose={open.purpose} used={open.purpose ? datesFor(cases, open.purpose) : 0} send={send} onClose={close}
           onDelete={() => open.purpose && dropPurpose(open.purpose)}
-          onSaved={() => { close(); say('Purpose saved'); }} />
+          onSaved={() => { close(); say(tr('Purpose saved')); }} />
       )}
       {open?.sheet === 'import' && (
         <ImportSheet cases={cases} owner={owner} canFind={autoCheck !== null} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />
       )}
       {open?.sheet === 'upi' && (
-        <UpiSheet upi={upi} onClose={close} onSaved={(u) => { setUpi(u); close(); say('UPI ID saved'); }} />
+        <UpiSheet upi={upi} onClose={close} onSaved={(u) => { setUpi(u); close(); say(tr('UPI ID saved')); }} />
       )}
       {open?.sheet === 'name' && (
-        <NameSheet name={owner} onClose={close} onSaved={(n) => { setOwner(n); close(); say('Name saved'); }} />
+        <NameSheet name={owner} onClose={close} onSaved={(n) => { setOwner(n); close(); say(tr('Name saved')); }} />
       )}
       {open?.sheet === 'pin' && (
-        <PinSheet onClose={close} onSaved={() => { close(); say('PIN changed'); keepAlerts(); }} />
+        <PinSheet onClose={close} onSaved={() => { close(); say(tr('PIN changed')); keepAlerts(); }} />
       )}
       {open?.sheet === 'staff' && (
-        <StaffPinSheet onClose={close} onSaved={() => { setStaffOn(true); close(); say('Staff PIN saved'); }} />
+        <StaffPinSheet onClose={close} onSaved={() => { setStaffOn(true); close(); say(tr('Staff PIN saved')); }} />
       )}
       {ask && <Confirm {...ask} onNo={ask.onNo ?? (() => setAsk(null))} />}
     </HideAmounts>

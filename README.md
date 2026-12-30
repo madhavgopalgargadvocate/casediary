@@ -17,6 +17,9 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Import from the eCourts app (free):** reads the file made by Export in the official eCourts Services app (`myCases.txt`), adds the cases, and on later imports brings their new dates. Owner only.
 - **Find on eCourts (optional, paid):** in New case, searches ecourtsindia.com by party, advocate, case no. or CNR, and fills in the names, CNR, case no., next date, purpose and details. Owner only.
 - **Automatic court dates (optional, paid):** asks ecourtsindia.com for the next date, on tap or at 8 pm after a court date has passed.
+- **Rulings:** Word files (.doc and .docx) of rulings, read on the phone itself and kept as text. Old Hindi fonts (Kruti Dev, DevLys) become normal Hindi. One search box over all files: Hindi finds English and the reverse, by meaning (`lib/legal.ts`) and by sound (`lib/find.ts`). Each result can be copied, sent on WhatsApp or read at its place in the file. Staff can read and add, only the owner deletes or replaces.
+- **Speaking:** a microphone in the search boxes and text fields, in Hindi or English. Amounts like "डेढ़ लाख" become numbers. It uses the browser's own speech service, so the voice goes to Apple or Google.
+- **Hindi and English, light and dark:** chosen in Settings for each phone. The texts are in `lib/hindi.ts`. Names, purposes and courts stay as they were typed.
 - **Staff login:** a second PIN for staff, who see and update cases, court dates and papers. Amounts and descriptions are removed on the server, and staff cannot delete. They can add a case without an amount, which Ankur enters later. Ankur changes the PIN or turns it off in Settings.
 - **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
 - **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.

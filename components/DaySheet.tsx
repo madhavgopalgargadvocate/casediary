@@ -1,5 +1,6 @@
 'use client';
 
+import { tr } from '@/lib/i18n';
 import { useContext, useId, useRef, useState } from 'react';
 import { closeHearing, saveHearing, saveMobile } from '@/app/actions';
 import { addDays, longDate, niceDate, showMobile, today } from '@/lib/format';
@@ -45,7 +46,7 @@ function ListCell({ label, value, options, starred = [], add, save }: {
       await save(e.target.value);
       setChosen(null);
     }}>
-      <option value="">Not chosen</option>
+      <option value="">{tr('Not chosen')}</option>
       {shown && !options.includes(shown) && <option value={shown}>{shown}</option>}
       {options.map((o) => <option key={o} value={o}>{starred.includes(o) ? `★ ${o}` : o}</option>)}
       <option value="+">{add}</option>
@@ -84,7 +85,7 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
     latest.current = { ...latest.current, ...change };
     const { court = h.court, purpose = h.purpose } = latest.current;
     waiting.current++;
-    const problem = await send(() => saveHearing({ id: h.id, key, caseId: c.id, date: h.date, court, purpose, outcome: h.outcome }), () => say('Saved'));
+    const problem = await send(() => saveHearing({ id: h.id, key, caseId: c.id, date: h.date, court, purpose, outcome: h.outcome }), () => say(tr('Saved')));
     if (!--waiting.current) latest.current = {};
     if (problem) setError(problem);
     return !problem;
@@ -92,7 +93,7 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
 
   async function mobile(text: string) {
     setError('');
-    const problem = await send(() => saveMobile(c.id, text), () => say('Saved'));
+    const problem = await send(() => saveMobile(c.id, text), () => say(tr('Saved')));
     if (problem) setError(problem);
     return !problem;
   }
@@ -107,8 +108,8 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
     e.preventDefault();
     if (busy) return;
     const day = nextDay ?? '';
-    if (!day) return setError(next ? 'Choose the next date. To remove it, open the case.' : 'Choose the next date.');
-    if (day <= h.date) return setError('The next date must be after this one.');
+    if (!day) return setError(next ? tr('Choose the next date. To remove it, open the case.') : tr('Choose the next date.'));
+    if (day <= h.date) return setError(tr('The next date must be after this one.'));
     // With a keyboard, go straight on to the following case.
     const boxes = [...document.querySelectorAll<HTMLInputElement>('.day-sheet .c-next input')];
     const following = matchMedia('(hover: hover)').matches ? boxes[boxes.findIndex((b) => b.form === e.currentTarget) + 1] : undefined;
@@ -120,7 +121,7 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
         : h.closed || h.date > now
           ? saveHearing({ key, caseId: c.id, date: day, court: h.court, purpose: nextPurpose, outcome: '' })
           : closeHearing({ id: h.id, key, outcome: h.outcome, next: day, purpose: nextPurpose }),
-      () => { say(`Next date ${longDate(day)}`); setNextDay(null); setKey(newKey()); following?.focus(); },
+      () => { say(tr('Next date {0}', longDate(day))); setNextDay(null); setKey(newKey()); following?.focus(); },
     );
     setBusy(false);
     if (problem) setError(problem);
@@ -129,11 +130,11 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
   async function submitMove(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!moved) return setError('Choose the date of hearing.');
+    if (!moved) return setError(tr('Choose the date of hearing.'));
     setBusy(true);
     if (!(await ask(moved, h.purpose, h))) return setBusy(false);
     const problem = await send(() => saveHearing({ id: h.id, key, caseId: c.id, date: moved, court: h.court, purpose: h.purpose, outcome: h.outcome }),
-      () => say(`Moved to ${longDate(moved)}`));
+      () => say(tr('Moved to {0}', longDate(moved))));
     setBusy(false);
     if (problem) setError(problem);
   }
@@ -141,51 +142,51 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
   return (
     <li>
       <div className="cell c-next">
-        <span className="cap">Next date</span>
+        <span className="cap">{tr('Next date')}</span>
         {next?.closed ? <span>{dayMonth(next)}</span> : (
-          <input type="date" form={form} aria-label={`Next date: ${c.name}`} value={nextDay ?? next?.date ?? ''} min={addDays(h.date, 1)}
+          <input type="date" form={form} aria-label={tr('Next date: {0}', c.name)} value={nextDay ?? next?.date ?? ''} min={addDays(h.date, 1)}
             className={nextDay ?? next ? undefined : 'none'} onChange={(e) => pickNext(e.target.value)} />
         )}
       </div>
       <div className="cell c-court">
-        <span className="cap">Court</span>
-        <ListCell label={`Court: ${c.name}`} value={h.court} options={courts} add="Add a new court…" save={(court) => put({ court })} />
+        <span className="cap">{tr('Court')}</span>
+        <ListCell label={tr('Court: {0}', c.name)} value={h.court} options={courts} add={tr('Add a new court…')} save={(court) => put({ court })} />
       </div>
       <div className="cell c-party">
         <button onClick={() => onOpen(c.id)}>
           <b>{c.name}</b>
           {c.caseNo && <small>{c.caseNo}</small>}
-          {h.source === 'ecourts' && !h.closed && <small>From eCourts</small>}
-          {h.closed && <small className="outcome"><Icon name="check" size={14} /> {h.outcome || 'Done'}</small>}
+          {h.source === 'ecourts' && !h.closed && <small>{tr('From eCourts')}</small>}
+          {h.closed && <small className="outcome"><Icon name="check" size={14} /> {h.outcome || tr('Done')}</small>}
         </button>
         {!h.closed && (h.date <= now
-          ? <button className="chip" onClick={() => onClose(c, h)} aria-label={`After court: ${c.name}`}>After court</button>
-          : moved === null && <button className="chip" onClick={() => { setError(''); setMoved(h.date); }} aria-label={`Change date: ${c.name}`}>Change date</button>)}
+          ? <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', c.name)}>{tr('After court')}</button>
+          : moved === null && <button className="chip" onClick={() => { setError(''); setMoved(h.date); }} aria-label={tr('Change date: {0}', c.name)}>{tr('Change date')}</button>)}
       </div>
       <div className="cell c-purpose">
-        <span className="cap">Purpose</span>
-        <ListCell label={`Purpose: ${c.name}`} value={h.purpose} options={purposes} starred={stars} add="Add a new purpose…" save={(purpose) => put({ purpose })} />
+        <span className="cap">{tr('Purpose')}</span>
+        <ListCell label={tr('Purpose: {0}', c.name)} value={h.purpose} options={purposes} starred={stars} add={tr('Add a new purpose…')} save={(purpose) => put({ purpose })} />
       </div>
-      <div className="cell c-last"><span className="cap">Last date</span><span>{dayMonth(last) ?? '–'}</span></div>
+      <div className="cell c-last"><span className="cap">{tr('Last date')}</span><span>{dayMonth(last) ?? '–'}</span></div>
       <div className="cell c-contact">
-        <span className="cap">Contact no.</span>
-        <TextCell label={`Contact no.: ${c.name}`} value={showMobile(c.mobile)} tel save={mobile} />
+        <span className="cap">{tr('Contact no.')}</span>
+        <TextCell label={tr('Contact no.: {0}', c.name)} value={showMobile(c.mobile)} tel save={mobile} />
       </div>
 
       {/* The next date is typed in its own column. This opens below it. */}
-      <form id={form} className="next-form" hidden={nextDay === null} data-typed={nextDay === null ? undefined : ''} onSubmit={submitNext} noValidate aria-label={`Next date: ${c.name}`}>
+      <form id={form} className="next-form" hidden={nextDay === null} data-typed={nextDay === null ? undefined : ''} onSubmit={submitNext} noValidate aria-label={tr('Next date: {0}', c.name)}>
         {nextDay !== null && <>
-          <PurposeField label={nextDay ? `Purpose on ${niceDate(nextDay)}` : 'Purpose'} value={nextPurpose} onChange={setNextPurpose} />
-          <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-          <button type="button" className="chip" onClick={() => { setNextDay(null); setError(''); }}>Cancel</button>
+          <PurposeField label={nextDay ? tr('Purpose on {0}', niceDate(nextDay)) : tr('Purpose')} value={nextPurpose} onChange={setNextPurpose} />
+          <button className="button" disabled={busy}>{busy ? tr('Saving…') : tr('Save')}</button>
+          <button type="button" className="chip" onClick={() => { setNextDay(null); setError(''); }}>{tr('Cancel')}</button>
           {nextDay && !error && <p><DayHint day={nextDay} cases={cases} except={next?.id} /></p>}
         </>}
       </form>
       {moved !== null && (
-        <form className="next-form" data-typed="" onSubmit={submitMove} noValidate aria-label={`Court date: ${c.name}`}>
-          <Field label="Date of hearing"><input type="date" value={moved} onChange={(e) => { setError(''); setMoved(e.target.value); }} /></Field>
-          <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-          <button type="button" className="chip" onClick={() => { setMoved(null); setError(''); }}>Cancel</button>
+        <form className="next-form" data-typed="" onSubmit={submitMove} noValidate aria-label={tr('Court date: {0}', c.name)}>
+          <Field label={tr('Date of hearing')}><input type="date" value={moved} onChange={(e) => { setError(''); setMoved(e.target.value); }} /></Field>
+          <button className="button" disabled={busy}>{busy ? tr('Saving…') : tr('Save')}</button>
+          <button type="button" className="chip" onClick={() => { setMoved(null); setError(''); }}>{tr('Cancel')}</button>
         </form>
       )}
       {error && <p className="problem warn" role="alert">{error}</p>}
@@ -198,7 +199,7 @@ export function DaySheet({ list, ...p }: RowProps & { list: Entry[] }) {
   return (
     <div className="day-sheet">
       <div className="sheet-head" aria-hidden="true">
-        {['Next date', 'Court', 'Party Name', 'Purpose', 'Last date', 'Contact no.'].map((t) => <span key={t}>{t}</span>)}
+        {[tr('Next date'), tr('Court'), tr('Party Name'), tr('Purpose'), tr('Last date'), tr('Contact no.')].map((t) => <span key={t}>{t}</span>)}
       </div>
       <ul>{list.map((e) => <Row key={`${e.h.id}|${e.h.date}`} e={e} {...p} />)}</ul>
     </div>

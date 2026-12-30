@@ -1,6 +1,5 @@
 import 'server-only';
 import { query } from './db';
-import { niceDate, rupees } from './format';
 import type { Case, CaseFile, Deleted, Hearing, Payment, Role } from './types';
 
 function group<T extends { caseId: number }>(rows: T[]) {
@@ -27,14 +26,11 @@ export async function getDeleted(): Promise<Deleted[]> {
     union all
     select 'file', f.id, f.name, null, (f.created_at at time zone 'Asia/Kolkata')::date::text, f.deleted_at
       from files f join cases c on c.id=f.case_id where f.deleted_at is not null and c.deleted_at is null
+    union all
+    select 'ruling', id, name, null, (created_at at time zone 'Asia/Kolkata')::date::text, deleted_at
+      from rulings where deleted_at is not null
     order by deleted_at desc limit 50`);
-  const names = { case: 'Case', payment: 'Payment', hearing: 'Court date', file: 'File' };
-  return rows.map((r) => ({
-    kind: r.kind,
-    id: r.id,
-    title: r.title,
-    detail: `${names[r.kind as Deleted['kind']]} · ${niceDate(r.date)}${!r.amount ? '' : ` · ${rupees(r.amount)}`}`,
-  }));
+  return rows.map((r) => ({ kind: r.kind, id: r.id, title: r.title, date: r.date, amount: r.amount }));
 }
 
 export async function getCases(): Promise<Case[]> {

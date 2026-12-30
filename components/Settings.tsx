@@ -1,14 +1,17 @@
 'use client';
 
+import { tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
-import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo, staffAccess } from '@/app/actions';
-import { fileSize } from '@/lib/format';
+import { endOtherSessions, logout, saveLook, setAutoCheck, setDeleted, settingsInfo, staffAccess } from '@/app/actions';
+import { fileSize, niceDate, rupees } from '@/lib/format';
 import { FULL, NEARLY } from '@/lib/load';
 import type { Case, Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
 import { Courts, Purposes, Room, Icon, Staff } from './ui';
 
 export { keepAlerts };
+
+const NAMES = { case: 'Case', payment: 'Payment', hearing: 'Court date', file: 'File', ruling: 'Rulings' };
 
 /** How many cases stand in this court or had a date there */
 export const usedBy = (cases: Case[], court: string) =>
@@ -18,7 +21,54 @@ export const usedBy = (cases: Case[], court: string) =>
 export const datesFor = (cases: Case[], purpose: string) =>
   cases.flatMap((c) => c.hearings).filter((h) => h.purpose.toLowerCase() === purpose.toLowerCase()).length;
 
-export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+/** The language and the colours, for this phone only */
+function Look({ lang, theme, say }: { lang: Lang; theme: Theme; say: (text: string) => void }) {
+  const [now, setNow] = useState(theme);
+  const [busy, setBusy] = useState(false);
+  async function language(l: Lang) {
+    if (l === lang || busy) return;
+    setBusy(true);
+    try {
+      await saveLook({ lang: l });
+      await keepAlerts();
+      window.location.reload();
+    } catch {
+      setBusy(false);
+      say(tr('Not saved. Check the internet connection.'));
+    }
+  }
+  async function colours(t: Theme) {
+    const before = now;
+    const show = (x: Theme) => { setNow(x); if (x) document.documentElement.dataset.theme = x; else delete document.documentElement.dataset.theme; };
+    show(t);
+    try {
+      await saveLook({ theme: t });
+    } catch {
+      show(before);
+      say(tr('Not saved. Check the internet connection.'));
+    }
+  }
+  const themes: [Theme, string][] = [['', tr('Automatic')], ['light', tr('Light')], ['dark', tr('Dark')]];
+  return (
+    <section className="block">
+      <h2>{tr('Language and colours')}</h2>
+      <div className="look">
+        <div className="segments" role="group" aria-label={tr('Language')}>
+          <button lang="en" aria-pressed={lang === 'en'} disabled={busy} onClick={() => language('en')}>English</button>
+          <button lang="hi" aria-pressed={lang === 'hi'} disabled={busy} onClick={() => language('hi')}>हिन्दी</button>
+        </div>
+        <div className="segments" role="group" aria-label={tr('Colours')}>
+          {themes.map(([t, name]) => <button key={t} aria-pressed={now === t} onClick={() => colours(t)}>{name}</button>)}
+        </div>
+        <p className="soft">{tr('Automatic follows the setting of this phone or computer.')}</p>
+      </div>
+    </section>
+  );
+}
+
+export function Settings({ lang, theme, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+  lang: Lang;
+  theme: Theme;
   cases: Case[];
   /** Opens one court of the list, or a new one */
   onCourt: (court: string | null) => void;
@@ -51,7 +101,7 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
   useEffect(() => { if (!staff) load(); }, [staff]);
 
   async function restore(d: Deleted) {
-    const problem = await send(() => setDeleted(d.kind, d.id, false), () => say('Restored'));
+    const problem = await send(() => setDeleted(d.kind, d.id, false), () => say(tr('Restored')));
     if (problem) say(problem);
     else load();
   }
@@ -60,9 +110,9 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
     try {
       await setAutoCheck(!autoCheck);
       onAutoCheck(!autoCheck);
-      say(autoCheck ? 'Automatic court dates are off' : 'Automatic court dates are on');
+      say(autoCheck ? tr('Automatic court dates are off') : tr('Automatic court dates are on'));
     } catch {
-      say('Not saved. Check the internet connection.');
+      say(tr('Not saved. Check the internet connection.'));
     }
   }
 
@@ -70,9 +120,9 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
     autoCheck
       ? switchCheck()
       : onAsk({
-          title: 'Get court dates automatically?',
-          text: 'CNR numbers are sent to ecourtsindia.com, a private company, and each check uses its credit. Dates can be wrong or late, so keep checking with the court.',
-          action: 'Turn on',
+          title: tr('Get court dates automatically?'),
+          text: tr('CNR numbers are sent to ecourtsindia.com, a private company, and each check uses its credit. Dates can be wrong or late, so keep checking with the court.'),
+          action: tr('Turn on'),
           onYes: () => { onAsked(); switchCheck(); },
         });
 
@@ -81,35 +131,35 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
     try {
       await staffAccess(on);
       onStaffOn(on);
-      say(on ? 'Staff can open the app' : 'Staff are signed out');
+      say(on ? tr('Staff can open the app') : tr('Staff are signed out'));
     } catch {
-      say('Not saved. Check the internet connection.');
+      say(tr('Not saved. Check the internet connection.'));
     }
   }
 
   const askStaff = () =>
     staffOn
       ? onAsk({
-          title: 'Turn off the staff login?',
-          text: 'Staff phones are signed out at once. Nothing they entered is lost.',
-          action: 'Turn off',
+          title: tr('Turn off the staff login?'),
+          text: tr('Staff phones are signed out at once. Nothing they entered is lost.'),
+          action: tr('Turn off'),
           onYes: () => switchStaff(false),
         })
       : switchStaff(true);
 
   const endOthers = () =>
     onAsk({
-      title: 'Sign out other devices?',
-      text: 'Every other phone and computer will need the PIN again. This one stays signed in.',
-      action: 'Sign out others',
+      title: tr('Sign out other devices?'),
+      text: tr('Every other phone and computer will need the PIN again. This one stays signed in.'),
+      action: tr('Sign out others'),
       onYes: async () => {
         onAsked();
         try {
           await endOtherSessions();
           await keepAlerts();
-          say('Other devices are signed out');
+          say(tr('Other devices are signed out'));
         } catch {
-          say('Not done. Check the internet connection.');
+          say(tr('Not done. Check the internet connection.'));
         }
       },
     });
@@ -122,10 +172,10 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
           // Next also reports the move to the PIN screen this way.
           if (String(e?.digest).startsWith('NEXT_REDIRECT')) return;
           setLeaving(false);
-          say('Not logged out. Check the internet connection.');
+          say(tr('Not logged out. Check the internet connection.'));
         });
-      }}>{leaving ? 'Logging out…' : 'Log out'}</button>
-      <p className="soft">You will need the PIN to open the app again.</p>
+      }}>{leaving ? tr('Logging out…') : tr('Log out')}</button>
+      <p className="soft">{tr('You will need the PIN to open the app again.')}</p>
     </section>
   );
 
@@ -133,9 +183,10 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
     return (
       <div className="settings">
         <section className="block">
-          <h2>Staff login</h2>
-          <p className="soft">You can add and update cases, court dates and papers.</p>
+          <h2>{tr('Staff login')}</h2>
+          <p className="soft">{tr('You can add and update cases, court dates and papers.')}</p>
         </section>
+        <Look lang={lang} theme={theme} say={say} />
         {logOut}
       </div>
     );
@@ -143,131 +194,133 @@ export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn
   return (
     <div className="settings columns">
       <section className="block">
-        <h2>You</h2>
+        <h2>{tr('You')}</h2>
         <ul className="rows">
-          <li><button onClick={() => onOpen('name')}><span><b>Name</b><small>{owner || 'Not set'}</small></span><Icon name="edit" size={18} /></button></li>
-          <li><button onClick={() => onOpen('upi')}><span><b>UPI ID</b><small>{upi || 'Add it to show a payment QR code'}</small></span><Icon name="edit" size={18} /></button></li>
+          <li><button onClick={() => onOpen('name')}><span><b>{tr('Name')}</b><small>{owner || tr('Not set')}</small></span><Icon name="edit" size={18} /></button></li>
+          <li><button onClick={() => onOpen('upi')}><span><b>UPI ID</b><small>{upi || tr('Add it to show a payment QR code')}</small></span><Icon name="edit" size={18} /></button></li>
         </ul>
       </section>
 
+      <Look lang={lang} theme={theme} say={say} />
+
       <section className="block">
         <div className="heading">
-          <h2>Courts</h2>
-          <button className="chip" onClick={() => onCourt(null)}><Icon name="plus" size={18} />Add court</button>
+          <h2>{tr('Courts')}</h2>
+          <button className="chip" onClick={() => onCourt(null)}><Icon name="plus" size={18} />{tr('Add court')}</button>
         </div>
         {courts.length ? (
           <ul className="rows">
             {courts.map((c) => {
               const n = usedBy(cases, c);
-              return <li key={c}><button onClick={() => onCourt(c)}><span><b>{c}</b><small>{n ? `${n} ${n === 1 ? 'case' : 'cases'}` : 'No case yet'}</small></span><Icon name="edit" size={18} /></button></li>;
+              return <li key={c}><button onClick={() => onCourt(c)}><span><b>{c}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
             })}
           </ul>
         ) : (
-          <p className="soft">Add your courts once. Then choose one from the list in every case and court date.</p>
+          <p className="soft">{tr('Add your courts once. Then choose one from the list in every case and court date.')}</p>
         )}
       </section>
 
       <section className="block">
         <div className="heading">
-          <h2>Purposes</h2>
-          <button className="chip" onClick={() => onPurpose(null)}><Icon name="plus" size={18} />Add purpose</button>
+          <h2>{tr('Purposes')}</h2>
+          <button className="chip" onClick={() => onPurpose(null)}><Icon name="plus" size={18} />{tr('Add purpose')}</button>
         </div>
-        {purposes.length > 0 && <p className="soft purposes-note">Tap the star on the important ones. In the Diary, a day with {NEARLY} of them turns orange and with {FULL} red.</p>}
+        {purposes.length > 0 && <p className="soft purposes-note">{tr('Tap the star on the important ones. In the Diary, a day with {0} of them turns orange and with {1} red.', NEARLY, FULL)}</p>}
         {purposes.length ? (
           <ul className="rows split">
             {purposes.map((p) => {
               const n = datesFor(cases, p);
-              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{p}</b>{n > 0 && <small>{n} court {n === 1 ? 'date' : 'dates'}</small>}</span><Icon name="edit" size={18} /></button>
-                <button className="chip star" aria-pressed={stars.includes(p)} aria-label={`${p} is important`} onClick={() => onStar(p, !stars.includes(p))}><Icon name="star" size={20} /></button></li>;
+              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{p}</b>{n > 0 && <small>{trn(n, '{0} court date', '{0} court dates')}</small>}</span><Icon name="edit" size={18} /></button>
+                <button className="chip star" aria-pressed={stars.includes(p)} aria-label={tr('{0} is important', p)} onClick={() => onStar(p, !stars.includes(p))}><Icon name="star" size={20} /></button></li>;
             })}
           </ul>
         ) : (
-          <p className="soft">Add your usual purposes once. Then choose one from the list in every case and court date.</p>
+          <p className="soft">{tr('Add your usual purposes once. Then choose one from the list in every case and court date.')}</p>
         )}
       </section>
 
       <section className="block">
-        <h2>Import from eCourts</h2>
+        <h2>{tr('Import from eCourts')}</h2>
         <ul className="rows">
-          <li><button onClick={() => onOpen('import')}><span><b>Bring in all your cases</b><small>With CNR, case no. and next date. Do it again any time for new dates.</small></span><Icon name="download" size={20} /></button></li>
+          <li><button onClick={() => onOpen('import')}><span><b>{tr('Bring in all your cases')}</b><small>{tr('With CNR, case no. and next date. Do it again any time for new dates.')}</small></span><Icon name="download" size={20} /></button></li>
         </ul>
       </section>
 
       <Alerts alertKey={alertKey} say={say} />
 
       <section className="block">
-        <h2>Automatic court dates</h2>
+        <h2>{tr('Automatic court dates')}</h2>
         <ul className="rows split">
           <li>
             <div className="info">
-              <b>Next dates from eCourts</b>
+              <b>{tr('Next dates from eCourts')}</b>
               <small>
                 {autoCheck === null
-                  ? 'Needs a key from ecourtsindia.com, added in Vercel. The same key finds all your cases by your name.'
+                  ? tr('Needs a key from ecourtsindia.com, added in Vercel. The same key finds all your cases by your name.')
                   : autoCheck
-                    ? 'On. Cases with a CNR are checked at 8 pm after their court date.'
-                    : 'Looks up the next date at 8 pm after each court date.'}
+                    ? tr('On. Cases with a CNR are checked at 8 pm after their court date.')
+                    : tr('Looks up the next date at 8 pm after each court date.')}
               </small>
-              {autoCheck !== null && !!info?.checks && <small>{info.checks} {info.checks === 1 ? 'check' : 'checks'} used so far</small>}
-              {info?.checkNote && <small className="warn">{info.checkNote}</small>}
+              {autoCheck !== null && !!info?.checks && <small>{trn(info.checks, '{0} check used so far', '{0} checks used so far')}</small>}
+              {info?.checkNote && <small className="warn">{tr(info.checkNote)}</small>}
             </div>
-            {autoCheck !== null && <button className="chip" onClick={askSwitch}>{autoCheck ? 'Turn off' : 'Turn on'}</button>}
+            {autoCheck !== null && <button className="chip" onClick={askSwitch}>{autoCheck ? tr('Turn off') : tr('Turn on')}</button>}
           </li>
         </ul>
       </section>
 
       <section className="block">
-        <h2>Security</h2>
+        <h2>{tr('Security')}</h2>
         <ul className="rows">
-          <li><button onClick={() => onOpen('pin')}><b>Change PIN</b><Icon name="forward" size={18} /></button></li>
-          <li><button onClick={endOthers}><b>Sign out other devices</b><Icon name="forward" size={18} /></button></li>
+          <li><button onClick={() => onOpen('pin')}><b>{tr('Change PIN')}</b><Icon name="forward" size={18} /></button></li>
+          <li><button onClick={endOthers}><b>{tr('Sign out other devices')}</b><Icon name="forward" size={18} /></button></li>
         </ul>
       </section>
 
       <section className="block">
-        <h2>Staff login</h2>
+        <h2>{tr('Staff login')}</h2>
         <ul className="rows split">
           {staffOn !== null && (
             <li>
               <div className="info">
-                <b>{staffOn ? 'Staff can open the app' : 'Staff login is off'}</b>
-                <small>Staff see cases, court dates and papers. They never see amounts or descriptions, and cannot delete.</small>
+                <b>{staffOn ? tr('Staff can open the app') : tr('Staff login is off')}</b>
+                <small>{tr('Staff see cases, court dates and papers. They never see amounts or descriptions, and cannot delete.')}</small>
               </div>
-              <button className="chip" onClick={askStaff}>{staffOn ? 'Turn off' : 'Turn on'}</button>
+              <button className="chip" onClick={askStaff}>{staffOn ? tr('Turn off') : tr('Turn on')}</button>
             </li>
           )}
-          <li><button onClick={() => onOpen('staff')}><b>{staffOn === null ? 'Set a staff PIN' : 'Change staff PIN'}</b><Icon name="forward" size={18} /></button></li>
+          <li><button onClick={() => onOpen('staff')}><b>{staffOn === null ? tr('Set a staff PIN') : tr('Change staff PIN')}</b><Icon name="forward" size={18} /></button></li>
         </ul>
       </section>
 
       <section className="block">
-        <h2>Download for Excel</h2>
+        <h2>{tr('Download for Excel')}</h2>
         <ul className="rows">
-          <li><a href="/api/export" download><b>Cases and payments</b><Icon name="download" size={20} /></a></li>
-          <li><a href="/api/export?what=dates" download><b>Court dates</b><Icon name="download" size={20} /></a></li>
+          <li><a href="/api/export" download><b>{tr('Cases and payments')}</b><Icon name="download" size={20} /></a></li>
+          <li><a href="/api/export?what=dates" download><b>{tr('Court dates')}</b><Icon name="download" size={20} /></a></li>
         </ul>
       </section>
 
       {info && (
         <section className="block">
-          <h2>File storage</h2>
-          <p className="soft">{info.files ? `${info.files} ${info.files === 1 ? 'file' : 'files'}, ${fileSize(info.bytes)}` : 'Nothing'} used of {Math.round(info.limit / 1048576)} MB. Deleted files free their space after 30 days.</p>
+          <h2>{tr('File storage')}</h2>
+          <p className="soft">{info.files ? trn(info.files, '{0} file, {1} used of {2} MB.', '{0} files, {1} used of {2} MB.', fileSize(info.bytes), Math.round(info.limit / 1048576)) : tr('Nothing used of {0} MB.', Math.round(info.limit / 1048576))} {tr('Deleted files free their space after 30 days.')}</p>
         </section>
       )}
 
       <section className="block">
-        <h2>Recently deleted</h2>
+        <h2>{tr('Recently deleted')}</h2>
         {deleted?.length ? (
           <ul className="rows split">
             {deleted.map((d) => (
               <li key={d.kind + d.id}>
-                <div className="info"><b>{d.title}</b><small>{d.detail}</small></div>
-                <button className="chip" onClick={() => restore(d)} aria-label={`Restore ${d.title}`}>Restore</button>
+                <div className="info"><b>{d.title}</b><small>{[tr(NAMES[d.kind]), niceDate(d.date), !!d.amount && rupees(d.amount)].filter(Boolean).join(' · ')}</small></div>
+                <button className="chip" onClick={() => restore(d)} aria-label={tr('Restore {0}', d.title)}>{tr('Restore')}</button>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="nothing">{failed ? 'Could not load. Check the internet connection.' : deleted ? 'Nothing deleted.' : 'Loading…'}</p>
+          <p className="nothing">{failed ? tr('Could not load. Check the internet connection.') : deleted ? tr('Nothing deleted.') : tr('Loading…')}</p>
         )}
       </section>
 

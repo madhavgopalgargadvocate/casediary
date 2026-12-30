@@ -1,19 +1,20 @@
 'use client';
 
+import { tr, trn } from '@/lib/i18n';
 import { useContext, useState } from 'react';
 import { addDays, daysBetween, inWords, lastMonths, monthName, niceDate, promiseWhen, rupees, shortRupees, today } from '@/lib/format';
 import { reminderLink } from '@/lib/share';
 import type { Case } from '@/lib/types';
 import { courtNow, CourtPick, inCourt } from './Filters';
-import { Courts, HeroAmount, HideAmounts, Icon, Meter, Money } from './ui';
+import { Courts, HeroAmount, HideAmounts, Icon, Meter, Money, ReceivedOf } from './ui';
 
-const days = (n: number) => (n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`);
+const days = (n: number) => (n <= 0 ? tr('today') : trn(n, '1 day', '{0} days'));
 
 function waitingText(c: Case, now: string) {
   const last = c.payments[0]?.date;
   const n = daysBetween(last ?? c.date, now);
-  if (last) return n <= 0 ? 'Last payment today' : `${days(n)} since last payment`;
-  return n <= 0 ? 'No payment yet, added today' : `No payment in ${days(n)}`;
+  if (last) return n <= 0 ? tr('Last payment today') : tr('{0} since last payment', days(n));
+  return n <= 0 ? tr('No payment yet, added today') : tr('No payment in {0}', days(n));
 }
 
 function CaseRows({ cases, owner, upi, onOpen, line }: {
@@ -31,8 +32,8 @@ function CaseRows({ cases, owner, upi, onOpen, line }: {
             <span><b>{c.name}</b>{line(c)}<Money value={c.pending} /></span>
           </button>
           <a className="chip" href={reminderLink(c, owner, upi)} target="_blank" rel="noreferrer"
-            aria-label={`Remind about ${c.name} on WhatsApp`}>
-            <Icon name="chat" size={18} />Remind
+            aria-label={tr('Remind about {0} on WhatsApp', c.name)}>
+            <Icon name="chat" size={18} />{tr('Remind')}
           </a>
         </li>
       ))}
@@ -80,27 +81,28 @@ export function Overview({ cases: all, court: picking, onCourt, owner, upi, onOp
   return (
     <>
       <section className="hero">
-        <p className="hero-label">Still to receive</p>
+        <p className="hero-label">{tr('Still to receive')}</p>
         <HeroAmount value={pending} />
         <p className="soft">
-          {!hidden && inWords(pending) ? `${inWords(pending)} from ` : 'From '}
-          {open.length} {open.length === 1 ? 'case' : 'cases'}
+          {!hidden && inWords(pending)
+            ? trn(open.length, '{1} from {0} case', '{1} from {0} cases', inWords(pending))
+            : trn(open.length, 'From {0} case', 'From {0} cases')}
         </p>
         <Meter received={received} total={total} />
-        <p className="soft"><Money value={received} /> received of <Money value={total} /></p>
+        <p className="soft"><ReceivedOf received={received} total={total} /></p>
       </section>
 
       {all.length > 0 && <div className="filters"><CourtPick value={court} onChange={onCourt} /></div>}
       <div className="columns">
       {blank.length > 0 && (
         <section className="block">
-          <h2>Amount not entered</h2>
+          <h2>{tr('Amount not entered')}</h2>
           <ul className="rows">
             {blank.map((c) => (
               <li key={c.id}>
                 <button onClick={() => onOpen(c.id)}>
                   <span><b>{c.name}</b><small>{niceDate(c.date)}</small></span>
-                  <span className="enter">Enter the amount</span>
+                  <span className="enter">{tr('Enter the amount')}</span>
                 </button>
               </li>
             ))}
@@ -110,31 +112,31 @@ export function Overview({ cases: all, court: picking, onCourt, owner, upi, onOp
 
       {late.length > 0 && (
         <section className="block">
-          <h2>Promised but late</h2>
+          <h2>{tr('Promised but late')}</h2>
           <CaseRows cases={late} owner={owner} upi={upi} onOpen={onOpen}
             line={(c) => <small><span className="warn">{promiseWhen(c.promised!, now)}</span> · {niceDate(c.promised!)}</small>} />
         </section>
       )}
       {soon.length > 0 && (
         <section className="block">
-          <h2>Promised in the next 7 days</h2>
+          <h2>{tr('Promised in the next 7 days')}</h2>
           <CaseRows cases={soon} owner={owner} upi={upi} onOpen={onOpen}
             line={(c) => <small>{promiseWhen(c.promised!, now)} · {niceDate(c.promised!)}</small>} />
         </section>
       )}
 
       <section className="block">
-        <h2>Received this month</h2>
+        <h2>{tr('Received this month')}</h2>
         <p className="big got"><Money value={byMonth[5]} /></p>
         {!hidden && (
           <p className="soft">
-            {change === 0 ? `Same as ${lastMonth}` : `${rupees(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${lastMonth}`}
+            {change === 0 ? tr('Same as {0}', lastMonth) : tr(change > 0 ? tr('{0} more than {1}') : tr('{0} less than {1}'), rupees(Math.abs(change)), lastMonth)}
           </p>
         )}
-        <div className="chart" role="group" aria-label="Received in the last six months">
+        <div className="chart" role="group" aria-label={tr('Received in the last six months')}>
           {months.map((m, i) => (
             <button key={m} aria-pressed={m === selected} onClick={() => setPicked(m)} onPointerEnter={() => setPicked(m)}
-              aria-label={`${monthName(m)} ${m.slice(0, 4)}: ${hidden ? 'amount hidden' : rupees(byMonth[i])}`}>
+              aria-label={`${monthName(m)} ${m.slice(0, 4)}: ${hidden ? tr('amount hidden') : rupees(byMonth[i])}`}>
               <span className="plot">
                 {m === selected && !hidden && <em>{shortRupees(byMonth[i])}</em>}
                 <i style={{ height: highest ? `${(byMonth[i] / highest) * 100}%` : 0 }} />
@@ -146,18 +148,18 @@ export function Overview({ cases: all, court: picking, onCourt, owner, upi, onOp
       </section>
 
       <section className="block">
-        <h2>Waiting longest</h2>
+        <h2>{tr('Waiting longest')}</h2>
         {waiting.length ? (
           <CaseRows cases={waiting} owner={owner} upi={upi} onOpen={onOpen}
-            line={(c) => <small>{waitingText(c, now)}{c.promised && ` · Promised ${niceDate(c.promised)}`}</small>} />
+            line={(c) => <small>{waitingText(c, now)}{c.promised && ` · ${tr('Promised {0}', niceDate(c.promised))}`}</small>} />
         ) : (
-          <p className="nothing">{!cases.length ? 'Cases you add will show here.' : open.length ? 'All pending cases are promised above.' : 'Nothing is pending.'}</p>
+          <p className="nothing">{!cases.length ? tr('Cases you add will show here.') : open.length ? tr('All pending cases are promised above.') : tr('Nothing is pending.')}</p>
         )}
       </section>
 
       {payments.length > 0 && (
         <section className="block">
-          <h2>Latest payments</h2>
+          <h2>{tr('Latest payments')}</h2>
           <ul className="rows">
             {payments.slice(0, 5).map((p) => (
               <li key={p.id}>

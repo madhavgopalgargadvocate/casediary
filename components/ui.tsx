@@ -1,7 +1,9 @@
 'use client';
 
+import { tr } from '@/lib/i18n';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Hearing } from '@/lib/types';
+import { Mic } from './Mic';
 import { groupDigits, inWords, parseAmount, rupees } from '@/lib/format';
 
 export const HideAmounts = createContext(false);
@@ -22,7 +24,7 @@ export const Room = createContext<{
 
 export function Money({ value }: { value: number }) {
   return useContext(HideAmounts) ? (
-    <span className="money" aria-label="Amount hidden">₹&#8202;•••••</span>
+    <span className="money" aria-label={tr('Amount hidden')}>₹&#8202;•••••</span>
   ) : (
     <span className="money">{rupees(value)}</span>
   );
@@ -40,14 +42,27 @@ export function HeroAmount({ value }: { value: number }) {
 export function Meter({ received, total }: { received: number; total: number }) {
   const share = total ? Math.min(1, received / total) : 0;
   return (
-    <div className="meter" role="img" aria-label={`${Math.floor(share * 100)}% received`}>
+    <div className="meter" role="img" aria-label={tr('{0}% received', Math.floor(share * 100))}>
       <span style={{ width: `${share * 100}%` }} />
     </div>
   );
 }
 
+export function ReceivedOf({ received, total }: { received: number; total: number }) {
+  const [before, between, after] = tr('{0} received of {1}', '\u0001', '\u0002').split(/\u0001|\u0002/);
+  const first = tr('{0} received of {1}').indexOf('{0}') < tr('{0} received of {1}').indexOf('{1}');
+  return <>{before}<Money value={first ? received : total} />{between}<Money value={first ? total : received} />{after}</>;
+}
+
+/** Text with **bold** words in it */
+export const Rich = ({ text }: { text: string }) => tr(text).split('**').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
+
 const paths = {
   plus: 'M12 5v14M5 12h14',
+  mic: 'M12 3.500a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3',
+  book: 'M12 6.500C10 5 7 4.500 3.500 4.500v14c3.500 0 6.500.500 8.500 2 2-1.500 5-2 8.500-2v-14c-3.500 0-6.500.500-8.500 2zM12 6.500v14',
+  up: 'M5 15l7-7 7 7',
+  down: 'M5 9l7 7 7-7',
   back: 'M15 5l-7 7 7 7',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5',
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
@@ -119,9 +134,9 @@ export function Sheet(props: {
       onCancel={(e) => { e.preventDefault(); if (!saving.current) props.onClose(); }}>
       <form onSubmit={submit} onInput={() => setError('')} noValidate>
         <header>
-          <button type="button" className="text-button" onClick={props.onClose} disabled={busy}>Cancel</button>
+          <button type="button" className="text-button" onClick={props.onClose} disabled={busy}>{tr('Cancel')}</button>
           <h2 id="sheet-title">{props.title}</h2>
-          <button type="submit" className="text-button strong" disabled={busy}>{busy ? 'Saving…' : props.saveLabel ?? 'Save'}</button>
+          <button type="submit" className="text-button strong" disabled={busy}>{busy ? tr('Saving…') : props.saveLabel ?? tr('Save')}</button>
         </header>
         <div className="sheet-body">
           <p className="form-error" role="alert">{error}</p>
@@ -145,18 +160,26 @@ export function Confirm(props: { title: string; text: string; action: string; on
       <h2 id="confirm-title">{props.title}</h2>
       <p id="confirm-text">{props.text}</p>
       <button className="button" onClick={props.onYes}>{props.action}</button>
-      <button className="button quiet" onClick={props.onNo}>Cancel</button>
+      <button className="button quiet" onClick={props.onNo}>{tr('Cancel')}</button>
     </dialog>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+export function Field({ label, hint, quiet, children }: {
+  label: string;
+  hint?: React.ReactNode;
+  /** Without the microphone */
+  quiet?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div className="field">
-      <label>
-        <span>{label}</span>
-        {children}
-      </label>
+      <Mic off={quiet}>
+        <label>
+          <span>{label}</span>
+          {children}
+        </label>
+      </Mic>
       {hint && <div className="hint">{hint}</div>}
     </div>
   );

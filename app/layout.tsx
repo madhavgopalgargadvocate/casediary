@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { getLook } from '@/lib/look';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,9 +20,10 @@ export const viewport: Viewport = {
   colorScheme: 'light dark',
 };
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const { lang, theme } = await getLook();
   return (
-    <html lang="en-IN">
+    <html lang={lang === 'hi' ? 'hi' : 'en-IN'} data-theme={theme || undefined} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

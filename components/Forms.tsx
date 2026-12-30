@@ -1,5 +1,6 @@
 'use client';
 
+import { tr, trn } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
 import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, savePurpose, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
 import { findNextDate } from '@/lib/ecourts';
@@ -33,7 +34,7 @@ function DeleteButton({ onClick, children }: { onClick: () => void; children: st
 
 /** A future day, with one-tap choices for use during a phone call. */
 function PromiseField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
-  const choices: [string, number][] = [['Tomorrow', 1], ['7 days', 7], ['15 days', 15], ['30 days', 30]];
+  const choices: [string, number][] = [[tr('Tomorrow'), 1], [tr('7 days'), 7], [tr('15 days'), 15], [tr('30 days'), 30]];
   return (
     <Field label={label} hint={
       <span className="chips">
@@ -43,7 +44,7 @@ function PromiseField({ label, value, onChange }: { label: string; value: string
             <button key={n} type="button" className="chip" aria-pressed={value === day} onClick={() => onChange(day)}>{text}</button>
           );
         })}
-        {value && <button type="button" className="chip plain" onClick={() => onChange('')}>Clear date</button>}
+        {value && <button type="button" className="chip plain" onClick={() => onChange('')}>{tr('Clear date')}</button>}
       </span>
     }>
       <input type="date" value={value} min={today()} onChange={(e) => onChange(e.target.value)} />
@@ -55,14 +56,14 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
   const [day, setDay] = useState(of.promised ?? '');
 
   async function save() {
-    if (day && day !== of.promised && day < today()) return 'Choose today or a later date.';
+    if (day && day !== of.promised && day < today()) return tr('Choose today or a later date.');
     return p.send(() => savePromise(of.id, day || null), onSaved);
   }
 
   return (
-    <Sheet title="Promised date" onClose={p.onClose} onSave={save}>
+    <Sheet title={tr('Promised date')} onClose={p.onClose} onSave={save}>
       <p className="sheet-context">{of.name}</p>
-      <PromiseField label="Payment promised on" value={day} onChange={setDay} />
+      <PromiseField label={tr('Payment promised on')} value={day} onChange={setDay} />
     </Sheet>
   );
 }
@@ -85,7 +86,7 @@ function ListField({ label, value, options, add, hint, starred = [], onChange }:
   if (typed || !options.length)
     return (
       <Field label={label} hint={options.length > 0 && (
-        <button type="button" className="when" onClick={() => { setTyped(false); onChange(''); }}>Choose from the list</button>
+        <button type="button" className="when" onClick={() => { setTyped(false); onChange(''); }}>{tr('Choose from the list')}</button>
       )}>
         <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} autoFocus={typed} autoComplete="off" enterKeyHint="done" />
       </Field>
@@ -97,7 +98,7 @@ function ListField({ label, value, options, add, hint, starred = [], onChange }:
         setTyped(other);
         onChange(other ? '' : e.target.value);
       }}>
-        <option value="">Not chosen</option>
+        <option value="">{tr('Not chosen')}</option>
         {value && !options.includes(value) && <option value={value}>{value}</option>}
         {options.map((c) => <option key={c} value={c}>{starred.includes(c) ? `★ ${c}` : c}</option>)}
         <option value={ADD}>{add}</option>
@@ -108,8 +109,8 @@ function ListField({ label, value, options, add, hint, starred = [], onChange }:
 
 type ListProps = { label: string; value: string; hint?: React.ReactNode; onChange: (value: string) => void };
 
-const CourtField = (p: ListProps) => <ListField {...p} options={useContext(Courts)} add="Add a new court…" />;
-export const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} starred={useContext(Room).stars} add="Add a new purpose…" />;
+const CourtField = (p: ListProps) => <ListField {...p} options={useContext(Courts)} add={tr('Add a new court…')} />;
+export const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} starred={useContext(Room).stars} add={tr('Add a new purpose…')} />;
 
 /** One purpose of the list in Settings */
 export function PurposeSheet({ purpose, used, send, onClose, onDelete, onSaved }: Common & {
@@ -120,12 +121,12 @@ export function PurposeSheet({ purpose, used, send, onClose, onDelete, onSaved }
 }) {
   const [name, setName] = useState(purpose ?? '');
   return (
-    <Sheet title={purpose === null ? 'New purpose' : 'Edit purpose'} onClose={onClose}
-      onSave={async () => (name.trim() ? send(() => savePurpose(purpose, name), onSaved) : 'Enter the purpose.')}>
-      <Field label="Purpose name" hint={used > 0 && `Used by ${used} court ${used === 1 ? 'date' : 'dates'}. A new name changes there too.`}>
+    <Sheet title={purpose === null ? tr('New purpose') : tr('Edit purpose')} onClose={onClose}
+      onSave={async () => (name.trim() ? send(() => savePurpose(purpose, name), onSaved) : tr('Enter the purpose.'))}>
+      <Field label={tr('Purpose name')} hint={used > 0 && trn(used, 'Used by {0} court date. A new name changes there too.', 'Used by {0} court dates. A new name changes there too.')}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
       </Field>
-      {purpose !== null && <DeleteButton onClick={onDelete}>Remove from the list</DeleteButton>}
+      {purpose !== null && <DeleteButton onClick={onDelete}>{tr('Remove from the list')}</DeleteButton>}
     </Sheet>
   );
 }
@@ -139,12 +140,12 @@ export function CourtSheet({ court, used, send, onClose, onDelete, onSaved }: Co
 }) {
   const [name, setName] = useState(court ?? '');
   return (
-    <Sheet title={court === null ? 'New court' : 'Edit court'} onClose={onClose}
-      onSave={async () => (name.trim() ? send(() => saveCourt(court, name), onSaved) : 'Enter the court name.')}>
-      <Field label="Court name" hint={used > 0 && `Used by ${used} ${used === 1 ? 'case' : 'cases'}. A new name changes there too.`}>
+    <Sheet title={court === null ? tr('New court') : tr('Edit court')} onClose={onClose}
+      onSave={async () => (name.trim() ? send(() => saveCourt(court, name), onSaved) : tr('Enter the court name.'))}>
+      <Field label={tr('Court name')} hint={used > 0 && trn(used, 'Used by {0} case. A new name changes there too.', 'Used by {0} cases. A new name changes there too.')}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus autoComplete="off" enterKeyHint="done" />
       </Field>
-      {court !== null && !used && <DeleteButton onClick={onDelete}>Remove from the list</DeleteButton>}
+      {court !== null && !used && <DeleteButton onClick={onDelete}>{tr('Remove from the list')}</DeleteButton>}
     </Sheet>
   );
 }
@@ -221,12 +222,12 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
 
   async function save() {
     const [a, b] = [first.trim(), second.trim()];
-    if (!a) return 'Enter the first party.';
+    if (!a) return tr('Enter the first party.');
     // Left as it was written before, unless a party changed
     const name = item && a === was[0] && b === was[1] ? item.name : b ? `${a} V/S ${b}` : a;
     const later = !total.trim();
-    if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
-    if (!date) return 'Choose a date.';
+    if (!later && !(parseAmount(total) > 0)) return tr('Check the total amount, or leave it empty.');
+    if (!date) return tr('Choose a date.');
     if (!(await hasRoom())) return '';
     return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court,
       ...(item
@@ -235,10 +236,10 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
   }
 
   return (
-    <Sheet title={item ? 'Edit case' : 'New case'} onClose={p.onClose} onSave={save}>
+    <Sheet title={item ? tr('Edit case') : tr('New case')} onClose={p.onClose} onSave={save}>
       {finder && <Finder {...finder} own={item?.cnr} start={item ? was[0] : first} onFill={fill} />}
       <div className="parties">
-        <Field label="First party">
+        <Field label={tr('First party')}>
           <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={97} autoFocus={!item}
             autoComplete="off" autoCapitalize="words" enterKeyHint="next" onKeyDown={(e) => {
               // Enter goes on to the other party instead of saving half a name
@@ -248,47 +249,47 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
             }} />
         </Field>
         <b>V/S</b>
-        <Field label="Second party">
+        <Field label={tr('Second party')}>
           <input value={second} onChange={(e) => setSecond(e.target.value)} maxLength={97}
             autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
       </div>
-      {!staff && <AmountField label="Total amount (optional)" value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
-      <Field label="Date" hint={fromCourt ? 'Next date from eCourts. It goes in the Diary.' : listed || (date > today() && date !== item?.date) ? 'Also goes in the Diary as a court date.' : undefined}>
+      {!staff && <AmountField label={tr('Total amount (optional)')} value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
+      <Field label={tr('Date')} hint={fromCourt ? tr('Next date from eCourts. It goes in the Diary.') : listed || (date > today() && date !== item?.date) ? tr('Also goes in the Diary as a court date.') : undefined}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      {purposeDay && <PurposeField label="Purpose (optional)" value={purpose} onChange={setPurpose}
-        hint={item && `For the court date ${longDate(purposeDay)}.`} />}
-      <CourtField label="Court (optional)" value={court} onChange={setCourt} />
+      {purposeDay && <PurposeField label={tr('Purpose (optional)')} value={purpose} onChange={setPurpose}
+        hint={item && tr('For the court date {0}.', longDate(purposeDay))} />}
+      <CourtField label={tr('Court (optional)')} value={court} onChange={setCourt} />
       {!staff && (
-        <Field label="Description (optional)">
+        <Field label={tr('Description (optional)')}>
           <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
         </Field>
       )}
       {/* Closed for a new case, so adding one stays quick */}
       <details open={showMore} onToggle={(e) => setShowMore(e.currentTarget.open)}>
-        <summary>Client and court details</summary>
-        <Field label="Client name">
+        <summary>{tr('Client and court details')}</summary>
+        <Field label={tr('Client name')}>
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
-        <Field label="Client mobile" hint="WhatsApp messages and the printed diary use this number.">
+        <Field label={tr('Client mobile')} hint={tr('WhatsApp messages and the printed diary use this number.')}>
           <input type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={30} autoComplete="off" />
         </Field>
-        <Field label="Second mobile (optional)">
+        <Field label={tr('Second mobile (optional)')}>
           <input type="tel" inputMode="tel" value={mobile2} onChange={(e) => setMobile2(e.target.value)} maxLength={30} autoComplete="off" />
         </Field>
-        <Field label="Third mobile (optional)">
+        <Field label={tr('Third mobile (optional)')}>
           <input type="tel" inputMode="tel" value={mobile3} onChange={(e) => setMobile3(e.target.value)} maxLength={30} autoComplete="off" />
         </Field>
-        <Field label="Case no.">
+        <Field label={tr('Case no.')}>
           <input value={caseNo} onChange={(e) => setCaseNo(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
         </Field>
-        <Field label="CNR no." hint="16 letters and digits, for checking the case on eCourts.">
+        <Field label={tr('CNR no.')} hint={tr('16 letters and digits, for checking the case on eCourts.')}>
           <input value={cnr} onChange={(e) => setCnr(e.target.value.toUpperCase())} maxLength={40} autoComplete="off"
             autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done" />
         </Field>
       </details>
-      {item && <DeleteButton onClick={p.onDelete}>Delete case</DeleteButton>}
+      {item && <DeleteButton onClick={p.onDelete}>{tr('Delete case')}</DeleteButton>}
     </Sheet>
   );
 }
@@ -315,39 +316,38 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
   const extra = Math.round((typed - due) * 100) / 100;
 
   async function save() {
-    if (!(typed > 0)) return 'Enter the amount received.';
-    if (!date) return 'Choose a date.';
-    if (date > today()) return 'This date is in the future.';
-    if (asksNext && next && next < today()) return 'The next promised date has already passed.';
+    if (!(typed > 0)) return tr('Enter the amount received.');
+    if (!date) return tr('Choose a date.');
+    if (date > today()) return tr('This date is in the future.');
+    if (asksNext && next && next < today()) return tr('The next promised date has already passed.');
     return p.send(() => savePayment({ id: item?.id, key, caseId: of.id, amount: typed, date, note, promised: (asksNext && next) || null }),
       () => onSaved({ amount: typed, date, note: note.trim() }, Math.max(0, Math.round((due - typed) * 100) / 100)));
   }
 
   return (
-    <Sheet title={item ? 'Edit payment' : 'Add payment'} onClose={p.onClose} onSave={save}>
+    <Sheet title={item ? tr('Edit payment') : tr('Add payment')} onClose={p.onClose} onSave={save}>
       <p className="sheet-context">{of.name}</p>
-      <AmountField label="Amount received" value={amount} onChange={setAmount} autoFocus={!item}>
+      <AmountField label={tr('Amount received')} value={amount} onChange={setAmount} autoFocus={!item}>
         {due > 0 && typed !== due && extra < 0 && (
-          <button type="button" className="chip" onClick={() => setAmount(amountText(due))}>
-            Full pending {rupees(due)}
+          <button type="button" className="chip" onClick={() => setAmount(amountText(due))}>{tr('Full pending {0}', rupees(due))}
           </button>
         )}
-        {of.total > 0 && extra > 0 && <span className="warn">{rupees(extra)} more than what is pending</span>}
+        {of.total > 0 && extra > 0 && <span className="warn">{tr('{0} more than what is pending', rupees(extra))}</span>}
       </AmountField>
-      <Field label="Date received">
+      <Field label={tr('Date received')}>
         <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label="Description (optional)">
+      <Field label={tr('Description (optional)')}>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} autoComplete="off"
-          placeholder="Cash, UPI, cheque number" enterKeyHint="done" />
+          placeholder={tr('Cash, UPI, cheque number')} enterKeyHint="done" />
       </Field>
-      {asksNext && <PromiseField label="Next payment promised on (optional)" value={next} onChange={setNext} />}
+      {asksNext && <PromiseField label={tr('Next payment promised on (optional)')} value={next} onChange={setNext} />}
       {item && (
         <a className="button quiet" href={receiptLink(of, item, of.pending, owner)} target="_blank" rel="noreferrer">
-          <Icon name="chat" size={20} />Send receipt
+          <Icon name="chat" size={20} />{tr('Send receipt')}
         </a>
       )}
-      {item && <DeleteButton onClick={p.onDelete}>Delete payment</DeleteButton>}
+      {item && <DeleteButton onClick={p.onDelete}>{tr('Delete payment')}</DeleteButton>}
     </Sheet>
   );
 }
@@ -363,7 +363,7 @@ export function DayHint({ day, cases, except }: { day: string; cases: Case[]; ex
   const n = cases.flatMap((c) => c.hearings).filter((h) => h.date === day && h.id !== except).length;
   return (
     <span className={weekday(day) === 0 || loadOf(busy) ? 'warn' : 'words'}>
-      {dayName(day)}, {n ? `${n} other ${n === 1 ? 'case' : 'cases'} that day` : 'no other case that day'}{busy > 0 && `, ${busy} important`}
+      {dayName(day)}, {n ? trn(n, '{0} other case that day', '{0} other cases that day') : tr('no other case that day')}{busy > 0 && tr(', {0} important', busy)}
     </span>
   );
 }
@@ -385,8 +385,8 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
-    if (!next) return setError('Choose the next date.');
-    if (next <= item.date) return setError('The next date must be after this one.');
+    if (!next) return setError(tr('Choose the next date.'));
+    if (next <= item.date) return setError(tr('The next date must be after this one.'));
     // With a keyboard, go straight on to the following case.
     const forms = [...document.querySelectorAll<HTMLFormElement>('.next-form')];
     const following = matchMedia('(hover: hover)').matches ? forms[forms.indexOf(e.currentTarget) + 1] : undefined;
@@ -401,12 +401,12 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
   }
 
   return (
-    <form className="next-form" data-typed={next || purpose ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Next date: ${of.name}`}>
-      <Field label="Next date">
+    <form className="next-form" data-typed={next || purpose ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={tr('Next date: {0}', of.name)}>
+      <Field label={tr('Next date')}>
         <input type="date" value={next} min={addDays(item.date, 1)} onChange={(e) => setNext(e.target.value)} />
       </Field>
-      <PurposeField label="Purpose" value={purpose} onChange={setPurpose} />
-      <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      <PurposeField label={tr('Purpose')} value={purpose} onChange={setPurpose} />
+      <button className="button" disabled={busy}>{busy ? tr('Saving…') : tr('Save')}</button>
       {(error || next) && <p role="alert">{error ? <span className="warn">{error}</span> : <DayHint day={next} cases={cases} />}</p>}
     </form>
   );
@@ -431,32 +431,32 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
   const fromText = pasted ? findNextDate(pasted, today()) : null;
 
   async function save() {
-    if (!caseId) return 'Choose the case.';
-    if (!date) return 'Choose the court date.';
+    if (!caseId) return tr('Choose the case.');
+    if (!date) return tr('Choose the court date.');
     if (!(await ask(date, purpose, item))) return '';
     return p.send(() => saveHearing({ id: item?.id, key, caseId, date, court, purpose, outcome }), onSaved);
   }
 
   return (
-    <Sheet title={item ? 'Edit court date' : 'New court date'} onClose={p.onClose} onSave={save}>
+    <Sheet title={item ? tr('Edit court date') : tr('New court date')} onClose={p.onClose} onSave={save}>
       {of ? (
         <p className="sheet-context">{of.name}</p>
       ) : (
-        <Field label="Case">
+        <Field label={tr('Case')}>
           <select value={caseId} onChange={(e) => {
             const id = Number(e.target.value);
             setCaseId(id);
             setCourt(cases.find((c) => c.id === id)?.court ?? '');
           }}>
-            <option value={0}>Choose a case</option>
+            <option value={0}>{tr('Choose a case')}</option>
             {cases.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
       )}
       {of?.cnr && !item && (
-        <Field label="Paste the eCourts SMS to find the date (optional)" hint={pasted && (
-          fromText ? <span className="words">Found {longDate(fromText)}. Please check it.</span>
-            : <span className="warn">No coming date found in this text.</span>
+        <Field label={tr('Paste the eCourts SMS to find the date (optional)')} hint={pasted && (
+          fromText ? <span className="words">{tr('Found {0}. Please check it.', longDate(fromText))}</span>
+            : <span className="warn">{tr('No coming date found in this text.')}</span>
         )}>
           <textarea rows={2} value={pasted} onChange={(e) => {
             setPasted(e.target.value);
@@ -465,17 +465,17 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
           }} />
         </Field>
       )}
-      <Field label="Court date" hint={date && <DayHint day={date} cases={cases} except={item?.id} />}>
+      <Field label={tr('Court date')} hint={date && <DayHint day={date} cases={cases} except={item?.id} />}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <CourtField key={caseId} label="Court (optional)" value={court} onChange={setCourt} />
-      <PurposeField label="Purpose (optional)" value={purpose} onChange={setPurpose} />
+      <CourtField key={caseId} label={tr('Court (optional)')} value={court} onChange={setCourt} />
+      <PurposeField label={tr('Purpose (optional)')} value={purpose} onChange={setPurpose} />
       {item?.closed && (
-        <Field label="What happened">
+        <Field label={tr('What happened')}>
           <textarea rows={3} value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={2000} />
         </Field>
       )}
-      {item && <DeleteButton onClick={p.onDelete}>Delete court date</DeleteButton>}
+      {item && <DeleteButton onClick={p.onDelete}>{tr('Delete court date')}</DeleteButton>}
     </Sheet>
   );
 }
@@ -495,30 +495,30 @@ export function CloseSheet({ cases, of, item, onSaved, ...p }: Omit<Common, 'onD
   const { ask } = useContext(Room);
 
   async function save() {
-    if (!none && !next) return 'Choose the next date, or tick “No next date”.';
-    if (!none && next <= item.date) return 'The next date must be after this one.';
+    if (!none && !next) return tr('Choose the next date, or tick “No next date”.');
+    if (!none && next <= item.date) return tr('The next date must be after this one.');
     const day = none ? null : next;
     if (day && !(await ask(day, purpose || there(of, day)?.purpose || '', there(of, day)))) return '';
     return p.send(() => closeHearing({ id: item.id, key, outcome, next: day, purpose }), () => onSaved(day));
   }
 
   return (
-    <Sheet title="After court" onClose={p.onClose} onSave={save}>
+    <Sheet title={tr('After court')} onClose={p.onClose} onSave={save}>
       <p className="sheet-context">{of.name}<small>{longDate(item.date)}{item.purpose && ` · ${item.purpose}`}</small></p>
-      <Field label="What happened (optional)">
+      <Field label={tr('What happened (optional)')}>
         <textarea rows={2} value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={2000} />
       </Field>
       {!none && (
         <>
-          <Field label="Next date" hint={next && <DayHint day={next} cases={cases} />}>
+          <Field label={tr('Next date')} hint={next && <DayHint day={next} cases={cases} />}>
             <input type="date" value={next} min={addDays(item.date, 1)} onChange={(e) => setNext(e.target.value)} />
           </Field>
-          <PurposeField label="Next purpose (optional)" value={purpose} onChange={setPurpose} />
+          <PurposeField label={tr('Next purpose (optional)')} value={purpose} onChange={setPurpose} />
         </>
       )}
       <label className="tick">
         <input type="checkbox" checked={none} onChange={(e) => setNone(e.target.checked)} />
-        No next date
+        {tr('No next date')}
       </label>
     </Sheet>
   );
@@ -528,20 +528,20 @@ export function CloseSheet({ cases, of, item, onSaved, ...p }: Omit<Common, 'onD
 async function settle(change: () => Promise<Done>, done: () => void) {
   try {
     const r = await change();
-    if (r && !r.ok) return r.error;
+    if (r && !r.ok) return tr(r.error);
     done();
     return null;
   } catch {
-    return 'Not saved. Check the internet connection and try again.';
+    return tr('Not saved. Check the internet connection and try again.');
   }
 }
 
 export function NameSheet({ name, onClose, onSaved }: { name: string; onClose: () => void; onSaved: (name: string) => void }) {
   const [value, setValue] = useState(name);
   return (
-    <Sheet title="Your name" onClose={onClose}
-      onSave={async () => (value.trim() ? settle(() => saveName(value), () => onSaved(value.trim())) : 'Enter your name.')}>
-      <Field label="Name" hint="Used in the greeting and at the end of WhatsApp messages.">
+    <Sheet title={tr('Your name')} onClose={onClose}
+      onSave={async () => (value.trim() ? settle(() => saveName(value), () => onSaved(value.trim())) : tr('Enter your name.'))}>
+      <Field label={tr('Name')} hint={tr('Used in the greeting and at the end of WhatsApp messages.')}>
         <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={80} autoComplete="name" autoFocus enterKeyHint="done" />
       </Field>
     </Sheet>
@@ -554,9 +554,9 @@ export function PinSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const [again, setAgain] = useState('');
 
   async function save() {
-    if (current.length !== 6) return 'Enter your current 6-digit PIN.';
-    if (next.length !== 6) return 'The new PIN must be 6 digits.';
-    if (next !== again) return 'The two new PINs do not match.';
+    if (current.length !== 6) return tr('Enter your current 6-digit PIN.');
+    if (next.length !== 6) return tr('The new PIN must be 6 digits.');
+    if (next !== again) return tr('The two new PINs do not match.');
     return settle(() => changePin(current, next), onSaved);
   }
 
@@ -568,12 +568,12 @@ export function PinSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (
   );
 
   return (
-    <Sheet title="Change PIN" onClose={onClose} onSave={save}>
+    <Sheet title={tr('Change PIN')} onClose={onClose} onSave={save}>
       <input type="text" autoComplete="username" value="Case Diary" className="sr" tabIndex={-1} aria-hidden="true" readOnly />
-      {field('Current PIN', current, setCurrent, 'current-password')}
-      {field('New PIN (6 digits)', next, setNext, 'new-password')}
-      {field('New PIN again', again, setAgain, 'new-password')}
-      <p className="words">Other phones and computers will need the new PIN.</p>
+      {field(tr('Current PIN'), current, setCurrent, 'current-password')}
+      {field(tr('New PIN (6 digits)'), next, setNext, 'new-password')}
+      {field(tr('New PIN again'), again, setAgain, 'new-password')}
+      <p className="words">{tr('Other phones and computers will need the new PIN.')}</p>
     </Sheet>
   );
 }
@@ -583,8 +583,8 @@ export function StaffPinSheet({ onClose, onSaved }: { onClose: () => void; onSav
   const [again, setAgain] = useState('');
 
   async function save() {
-    if (next.length !== 6) return 'The staff PIN must be 6 digits.';
-    if (next !== again) return 'The two PINs do not match.';
+    if (next.length !== 6) return tr('The staff PIN must be 6 digits.');
+    if (next !== again) return tr('The two PINs do not match.');
     return settle(() => saveStaffPin(next), onSaved);
   }
 
@@ -596,10 +596,10 @@ export function StaffPinSheet({ onClose, onSaved }: { onClose: () => void; onSav
   );
 
   return (
-    <Sheet title="Staff PIN" onClose={onClose} onSave={save}>
-      {field('Staff PIN (6 digits)', next, setNext)}
-      {field('Staff PIN again', again, setAgain)}
-      <p className="words">Staff phones will need the new PIN. Your own PIN stays the same.</p>
+    <Sheet title={tr('Staff PIN')} onClose={onClose} onSave={save}>
+      {field(tr('Staff PIN (6 digits)'), next, setNext)}
+      {field(tr('Staff PIN again'), again, setAgain)}
+      <p className="words">{tr('Staff phones will need the new PIN. Your own PIN stays the same.')}</p>
     </Sheet>
   );
 }
@@ -608,7 +608,7 @@ export function UpiSheet({ upi, onClose, onSaved }: { upi: string; onClose: () =
   const [value, setValue] = useState(upi);
   return (
     <Sheet title="UPI ID" onClose={onClose} onSave={() => settle(() => saveUpi(value), () => onSaved(value.trim()))}>
-      <Field label="Your UPI ID" hint="Used for the payment QR code and in WhatsApp reminders. Check it carefully: money goes to this ID.">
+      <Field quiet label={tr('Your UPI ID')} hint={tr('Used for the payment QR code and in WhatsApp reminders. Check it carefully: money goes to this ID.')}>
         <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={300} autoComplete="off" autoCapitalize="none"
           autoCorrect="off" spellCheck={false} inputMode="email" placeholder="name@okhdfcbank" autoFocus enterKeyHint="done" />
       </Field>
@@ -630,7 +630,7 @@ export function CollectSheet({ of, upi, name, onClose, onReceived }: {
 
   useEffect(() => {
     let live = true;
-    const link = `upi://pay?pa=${upi}&pn=${encodeURIComponent(name || 'Payment')}&am=${value.toFixed(2)}&cu=INR&tn=${encodeURIComponent(of.name.slice(0, 50))}`;
+    const link = `upi://pay?pa=${upi}&pn=${encodeURIComponent(name || tr('Payment'))}&am=${value.toFixed(2)}&cu=INR&tn=${encodeURIComponent(of.name.slice(0, 50))}`;
     if (!value) setQr('');
     else
       import('qrcode').then((q) => q.toDataURL(link, { margin: 2, width: 640, errorCorrectionLevel: 'M' }))
@@ -639,17 +639,17 @@ export function CollectSheet({ of, upi, name, onClose, onReceived }: {
   }, [value, upi, name, of.name]);
 
   return (
-    <Sheet title="UPI payment" saveLabel="Received" onClose={onClose}
-      onSave={async () => { if (!value) return 'Enter the amount.'; onReceived(value); return null; }}>
+    <Sheet title={tr('UPI payment')} saveLabel="Received" onClose={onClose}
+      onSave={async () => { if (!value) return tr('Enter the amount.'); onReceived(value); return null; }}>
       <p className="sheet-context">{of.name}</p>
-      <AmountField label="Amount" value={amount} onChange={setAmount}>
-        {value > 100000 && <span className="warn">Many banks allow only ₹1 lakh at a time by UPI</span>}
+      <AmountField label={tr('Amount')} value={amount} onChange={setAmount}>
+        {value > 100000 && <span className="warn">{tr('Many banks allow only ₹1 lakh at a time by UPI')}</span>}
       </AmountField>
       <div className="qr">
-        {qr ? <img src={qr} alt={`UPI QR code for ${rupees(value)} to ${upi}`} /> : <span>Enter an amount</span>}
+        {qr ? <img src={qr} alt={tr('UPI QR code for {0} to {1}', rupees(value), upi)} /> : <span>{tr('Enter an amount')}</span>}
         <b>{upi}</b>
       </div>
-      <p className="words">The app cannot see the payment. Check your bank message, then tap Received.</p>
+      <p className="words">{tr('The app cannot see the payment. Check your bank message, then tap Received.')}</p>
     </Sheet>
   );
 }
@@ -684,24 +684,24 @@ export function FileSheet({ file, onSaved, ...p }: Common & { file: CaseFile; on
   const canShare = !!full && typeof navigator.canShare === 'function' && navigator.canShare({ files: [full] });
 
   return (
-    <Sheet title={photo ? 'Photo' : 'PDF'} onClose={p.onClose}
-      onSave={async () => (name.trim() ? p.send(() => renameFile(file.id, name), onSaved) : 'Enter a name for the file.')}>
-      <Field label="Name" hint={`${fileSize(file.size)} · Added ${niceDate(file.date)}`}>
+    <Sheet title={photo ? tr('Photo') : tr('PDF')} onClose={p.onClose}
+      onSave={async () => (name.trim() ? p.send(() => renameFile(file.id, name), onSaved) : tr('Enter a name for the file.'))}>
+      <Field label={tr('Name')} hint={tr('{0} · Added {1}', fileSize(file.size), niceDate(file.date))}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" enterKeyHint="done" />
       </Field>
       {preview && <img className="preview" src={preview} alt={file.name} />}
-      {failed ? <p className="warn">Could not load the file. Check the internet connection and open it again.</p> : !blob && <p className="words">Loading…</p>}
+      {failed ? <p className="warn">{tr('Could not load the file. Check the internet connection and open it again.')}</p> : !blob && <p className="words">{tr('Loading…')}</p>}
       {link && (
         <div className="pair">
-          <a className="button quiet" href={link} target="_blank" rel="noreferrer"><Icon name="file" size={20} />Open</a>
+          <a className="button quiet" href={link} target="_blank" rel="noreferrer"><Icon name="file" size={20} />{tr('Open')}</a>
           {canShare && (
             <button type="button" className="button quiet" onClick={() => navigator.share({ files: [full] }).catch(() => {})}>
-              <Icon name="share" size={20} />Share
+              <Icon name="share" size={20} />{tr('Share')}
             </button>
           )}
         </div>
       )}
-      <DeleteButton onClick={p.onDelete}>Delete file</DeleteButton>
+      <DeleteButton onClick={p.onDelete}>{tr('Delete file')}</DeleteButton>
     </Sheet>
   );
 }

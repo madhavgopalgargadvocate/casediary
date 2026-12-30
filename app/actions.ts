@@ -1,5 +1,6 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
@@ -8,6 +9,8 @@ import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
 import { sameCase, type MyCase } from '@/lib/mycases';
+import { tr } from '@/lib/i18n';
+import { getLook } from '@/lib/look';
 import { STORAGE_LIMIT } from '@/lib/files';
 import type { Done, Kind, Result, Role } from '@/lib/types';
 
@@ -526,9 +529,9 @@ export async function saveAlerts(sub: Subscription): Promise<Done> {
     && (endpoint.startsWith('https://') || (!process.env.VERCEL && endpoint.startsWith('http://localhost')));
   if (!allowed || !keys?.p256dh || !keys.auth) return { ok: false, error: 'This phone did not allow alerts.' };
   await query(
-    `insert into push_subscriptions (endpoint, p256dh, auth) values ($1,$2,$3)
-     on conflict (endpoint) do update set p256dh=excluded.p256dh, auth=excluded.auth`,
-    [endpoint, String(keys.p256dh).slice(0, 200), String(keys.auth).slice(0, 100)],
+    `insert into push_subscriptions (endpoint, p256dh, auth, lang) values ($1,$2,$3,$4)
+     on conflict (endpoint) do update set p256dh=excluded.p256dh, auth=excluded.auth, lang=excluded.lang`,
+    [endpoint, String(keys.p256dh).slice(0, 200), String(keys.auth).slice(0, 100), (await getLook()).lang],
   );
   return { ok: true };
 }
@@ -542,8 +545,17 @@ export async function stopAlerts(endpoint: string): Promise<Done> {
 /** Sends tonight's alert now, so he can see what it looks like. */
 export async function testAlert(): Promise<Done> {
   if (!(await isOwner())) redirect('/login');
-  const alert = tomorrowAlert(await getCases(), today()) ?? { title: 'Tomorrow: no court', body: 'No court date or promised payment is entered.' };
-  return (await sendAlert(alert)) ? { ok: true } : { ok: false, error: 'The alert could not be sent. Turn alerts off and on again.' };
+  const cases = await getCases();
+  const sent = await sendAlert(() => tomorrowAlert(cases, today()) ?? { title: tr('Tomorrow: no court'), body: tr('No court date or promised payment is entered.') });
+  return sent ? { ok: true } : { ok: false, error: 'The alert could not be sent. Turn alerts off and on again.' };
+}
+
+/** The language and the colours of this phone. Kept in cookies, as another phone may want others. */
+export async function saveLook(look: { lang?: string; theme?: string }) {
+  const jar = await cookies();
+  const always = { maxAge: 400 * 86400, httpOnly: true, sameSite: 'lax' as const, secure: !!process.env.VERCEL, path: '/' };
+  if (look.lang !== undefined) jar.set('lang', look.lang === 'hi' ? 'hi' : 'en', always);
+  if (look.theme !== undefined) jar.set('theme', look.theme === 'dark' || look.theme === 'light' ? look.theme : '', always);
 }
 
 export async function saveName(name: string): Promise<Done> {
@@ -587,7 +599,7 @@ export async function calendarLink(kind: 'promise' | 'hearing', id: number) {
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */
 export async function setDeleted(kind: Kind, id: number, deleted: boolean) {
   return run(async () => {
-    const tables = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files' };
+    const tables = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files', ruling: 'rulings' };
     const table = Object.hasOwn(tables, kind) ? tables[kind] : null;
     if (!table) throw new Invalid('That entry was not found.');
     found(

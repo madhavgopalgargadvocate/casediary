@@ -1,0 +1,322 @@
+// Rulings, voice, languages and colours, in Chrome at iPhone size on a throwaway local database.
+// Run `npm run build` first. Set SHOTS to a folder to keep screenshots.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
+import puppeteer from 'puppeteer-core';
+import { answers, inText } from '../lib/find.ts';
+import { hindi } from '../lib/hindi.ts';
+import { krutiToUnicode } from '../lib/kruti.ts';
+import { copyText, Library, pack, read } from '../lib/rulings.ts';
+import { fit, spokenNumber } from '../lib/speech.ts';
+import { readWord } from '../lib/word.ts';
+
+const PORT = 3201;
+const URL = `http://localhost:${PORT}`;
+const chrome = [
+  process.env.CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+].find((p) => p && existsSync(p));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+const check = (name, ok, extra = '') => {
+  if (!ok) failed++;
+  console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : extra);
+};
+
+/** A small Word file. Each paragraph is [text, look], where look can hold b for bold, c for centred and k for Kruti Dev. */
+function wordFile(paragraphs) {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.map(([text, look = '']) =>
+    `<w:p>${look.includes('c') ? '<w:pPr><w:jc w:val="center"/></w:pPr>' : ''}<w:r><w:rPr>${look.includes('k') ? '<w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010"/>' : ''}${look.includes('b') ? '<w:b/>' : ''}</w:rPr><w:t xml:space="preserve">${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`;
+  const parts = [], index = [];
+  let at = 0;
+  for (const [name, text] of [['[Content_Types].xml', '<Types/>'], ['word/document.xml', xml]]) {
+    const raw = Buffer.from(text), data = deflateRawSync(raw), head = Buffer.alloc(30), dir = Buffer.alloc(46);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(8, 8); head.writeUInt32LE(data.length, 18); head.writeUInt32LE(raw.length, 22); head.writeUInt16LE(name.length, 26);
+    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(20, 6); dir.writeUInt16LE(8, 10); dir.writeUInt32LE(data.length, 20); dir.writeUInt32LE(raw.length, 24); dir.writeUInt16LE(name.length, 28); dir.writeUInt32LE(at, 42);
+    parts.push(head, Buffer.from(name), data); index.push(dir, Buffer.from(name));
+    at += 30 + name.length + data.length;
+  }
+  const dirs = Buffer.concat(index), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(2, 8); end.writeUInt16LE(2, 10); end.writeUInt32LE(dirs.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, dirs, end]);
+}
+// Made up, like everything in these tests
+const RULINGS = [
+  ['U;k;ky; flfoy U;k;k/kh\'k] t;iqj', 'ck'], ['Jh jke yky cuke Jh \';ke yky', 'ck'], [''],
+  ['1. AIR 1901 Rajasthan Page 11 (Para 4)', 'b'], ['Adverse possession must be proved with its starting date.'], [''],
+  ['2. 1902 (2) RLR Page 22', 'b'], ['LFkkbZ fu"ks/kkKk ds fy, dCtk fl) djuk vko\';d gSA', 'k'], [''],
+  ['IN THE COURT OF DISTRICT JUDGE', 'c'], ['Mohan V/s Sohan', 'c'], [''],
+  ['1. AIR 1901 Rajasthan Page 11 (Para 4)', 'b'], ['Adverse possession must be proved with its starting date.'], [''],
+  ['2. 1903 RLW Page 33', 'b'], ['Tenant who sublets the shop without consent is liable to eviction.'], [''],
+  ['3. 1904 RLW Page 44', 'b'], ['Delay of ten days condoned as the advocate Chandra Prakash was ill.'],
+];
+{
+  const file = wordFile(RULINGS);
+  const lines = await readWord(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+  const book = read(1, 'Made up', pack(lines));
+  check('a Word file is read, old Hindi fonts as normal Hindi', lines[1].text === 'श्री राम लाल बनाम श्री श्याम लाल' && lines[0].center && lines[3].bold && lines[7].text === 'स्थाई निषेधाज्ञा के लिए कब्जा सिद्ध करना आवश्यक है।', JSON.stringify(lines.slice(0, 8)));
+  check('its lists and rulings are told apart', book.lists.map((l) => `${l.title}:${l.entries}`).join() === 'श्री राम लाल बनाम श्री श्याम लाल:2,Mohan V/s Sohan:3', JSON.stringify(book.lists));
+  const lib = new Library([book]);
+  const first = (q) => { const r = lib.search(q); return r.all && r.hits[0] ? copyText(r.hits[0].book.blocks[r.hits[0].block]).slice(0, 8).trim() + r.hits.length : ''; };
+  const asked = [['adverse possession', 'AIR 19011'], ['प्रतिकूल कब्जा', 'AIR 19011'], ['injunction', '1902 (2)1'], ['इंजंक्शन', '1902 (2)1'], ['eviction', '1903 RLW1'], ['बेदखली', '1903 RLW1'],
+    ['kirayedar', '1903 RLW1'], ['चन्द्र प्रकाश', '1904 RLW1'], ['1904', '1904 RLW1'], ['condonation of delay', '1904 RLW1'], ['aeroplane', '']].filter(([q, want]) => first(q) !== want);
+  check('Hindi finds English and English finds Hindi', !asked.length, asked.map(([q, w]) => `${q}: ${first(q)} not ${w}`).join(' | '));
+  check('the same ruling shows once, with a count', lib.search('starting date').hits[0].others === 1);
+  check('the nearest rulings show when no one has all words', !lib.search('eviction aeroplane').all && lib.search('eviction aeroplane').hits.length === 1);
+  check('old font letters', krutiToUnicode('fu"ks/kkKk') === 'निषेधाज्ञा' && krutiToUnicode('fganh') === 'हिंदी', krutiToUnicode('fganh'));
+  check('names match across scripts, near names do not', answers('अजमेर', 'ajmer') && answers('sharma', 'शर्मा') && !answers('ram', 'raman'.slice(2)) && !answers('मोहन', 'mahin') && inText(['सुरेश'], 'Suresh Kumar V/S Bank') && !inText(['सुरेश'], 'Ramesh Kumar'));
+  const bad = await Promise.all([Buffer.from('%PDF-1.4 hello'), Buffer.alloc(0), file.subarray(0, 90)].map((b) => readWord(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).then(() => 'read', (e) => e.message)));
+  check('other files are refused', bad.every((m) => m !== 'read'), bad.join());
+}
+{
+  const said = [['डेढ़ लाख', 150000], ['ढाई लाख', 250000], ['साढ़े तीन हज़ार', 3500], ['दो लाख पचास हजार', 250000], ['पच्चीस हजार पांच सौ', 25500], ['2 lakh 50 thousand', 250000], ['twenty five thousand', 25000], ['₹2,50,000', 250000], ['२५०००', 25000], ['1.5 crore', 15000000], ['सवा लाख', 125000], ['पौने दो लाख', 175000], ['hello', null]]
+    .filter(([t, n]) => spokenNumber(t) !== n);
+  check('spoken amounts in Hindi and English', !said.length, said.map(([t]) => `${t}=${spokenNumber(t)}`).join());
+  check('spoken words fit the field', fit('98290 12345', 'phone') === '9829012345' && fit('नौ आठ दो nine', 'phone') === '9829' && fit('ramesh kumar.', 'name') === 'Ramesh Kumar' && fit('CS 77 of 2026', 'line') === 'CS 77/2026' && fit('77 बटा 2026', 'search') === '77/2026');
+  const wrong = Object.entries(hindi).filter(([en, hi]) => [...new Set(en.match(/\{\d\}/g))].sort().join() !== [...new Set(hi.match(/\{\d\}/g))].sort().join());
+  check('every Hindi text keeps its values', Object.keys(hindi).length > 400 && !wrong.length, wrong.join(' | '));
+}
+
+const db = mkdtempSync(join(tmpdir(), 'case-diary-'));
+const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', PORT], {
+  env: { ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: join(db, 'db'), DEMO_DATA: '1', APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Ankur', BLOB_STORE_ID: '', BLOB_READ_WRITE_TOKEN: '', ECOURTS_API_KEY: '' },
+});
+let log = '';
+server.stdout.on('data', (d) => (log += d));
+server.stderr.on('data', (d) => (log += d));
+
+let browser;
+try {
+  for (let i = 0; i < 60 && !(await fetch(URL + '/login').catch(() => null)); i++) await pause(250);
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+  const body = () => page.evaluate(() => document.body.innerText);
+  const sees = (t) => page.waitForFunction((t) => document.body.innerText.includes(t), {}, t).then(() => true, () => false);
+  const tap = async (t, scope = '') => {
+    const h = await page.waitForSelector(`${scope} ::-p-text(${t})`, { visible: true });
+    await h.evaluate((e) => (e.closest('button,a') ?? e).click());
+  };
+  const field = (label) => page.waitForSelector(`dialog ::-p-aria([name="${label}"])`);
+  const type = async (label, text) => {
+    const h = await field(label);
+    await h.evaluate((e) => e.select?.());
+    await h.type(text);
+  };
+  const shot = async (name) => {
+    if (process.env.SHOTS) { await pause(400); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); }
+  };
+  // Measured element by element: mobile Chrome widens the page to hide overflow from scrollWidth.
+  const fits = () => page.evaluate((w) => ![...document.querySelectorAll('main *, header *, nav *')].some((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width && !e.classList.contains('sr') && (r.right > w + 1 || r.left < -1);
+  }), page.viewport().width);
+
+  await page.goto(URL);
+  await page.waitForSelector('#pin');
+  await Promise.all([page.waitForNavigation(), tap('हिन्दी')]);
+  check('the PIN screen turns to Hindi', await sees('अपना 6 अंकों का पिन डालें') && await sees('केस डायरी'));
+  await shot('59-pin-hindi');
+  await Promise.all([page.waitForNavigation(), tap('English')]);
+  await sees('Enter your 6-digit PIN');
+  await page.type('#pin', '482915');
+  await page.waitForSelector('.tabbar');
+  await page.goto(URL + '/?tab=settings');
+  await tap('Set a staff PIN');
+  await type('Staff PIN (6 digits)', '246813');
+  await type('Staff PIN again', '246813');
+  await tap('Save', 'dialog');
+  await sees('Staff PIN saved');
+
+  const dir = mkdtempSync(join(tmpdir(), 'rulings-'));
+  const path = join(dir, 'Made up.docx'), second = join(dir, 'made up.docx'), wrong = join(dir, 'photo.doc');
+  writeFileSync(path, wordFile(RULINGS));
+  writeFileSync(wrong, 'not a Word file');
+  const speech = () => page.evaluateOnNewDocument(() => {
+    // Stands in for the phone's listening. It hears what the test puts in window.say.
+    window.heardIn = [];
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      start() {
+        window.heardIn.push(this.lang);
+        const say = window.say;
+        setTimeout(() => {
+          if (say.error) this.onerror({ error: say.error });
+          else for (let i = 1; i <= say.length; i++) this.onresult({ results: [Object.assign([{ transcript: say.slice(0, i).join(' ') }], { isFinal: i === say.length })] });
+          this.onend();
+        }, 60);
+      }
+      stop() { this.onend?.(); }
+      abort() {}
+    };
+  });
+  await speech();
+  await page.goto(URL + '/?tab=rulings');
+  check('Rulings starts by asking for a Word file', await sees('Add your Word file of rulings') && await fits());
+  await shot('60-rulings-empty');
+  const choose = async (file) => (await page.waitForSelector('#word-file')).uploadFile(file);
+  await choose(wrong);
+  check('a file that is not Word is refused', await sees('This is not a Word file'));
+  await choose(path);
+  check('the Word file is added', await sees('Made up added, 5 rulings') && await sees('Your Word files'), await body());
+  await shot('61-rulings');
+  const ask = async (q) => { const box = await page.waitForSelector('.rulings input[type=search]'); await box.evaluate((e) => e.select()); await box.type(q); await pause(250); };
+  await ask('injunction');
+  check('an English word finds the Hindi ruling', await sees('1 ruling found') && (await page.$eval('.hits', (e) => e.innerText)).includes('निषेधाज्ञा') && (await page.$eval('.hits mark', (e) => e.textContent)) === 'निषेधाज्ञा' && await fits());
+  await ask('प्रतिकूल कब्जा');
+  check('Hindi words find the English ruling, once', await sees('Also in 1 other list') && (await page.$$('.hits li')).length === 1 && (await page.$eval('.hits mark', (e) => e.textContent)) === 'Adverse possession');
+  await shot('62-found');
+  await ask('Sohan');
+  check('a list is found by its parties', await sees('Your lists') && (await page.$eval('.contents', (e) => e.innerText)).includes('Mohan V/s Sohan'));
+  await page.evaluate(() => { window.say = ['tenant', 'eviction']; });
+  await page.evaluate(() => document.querySelector('.rulings .mic').click());
+  check('speaking searches', await sees('sublets the shop') && (await page.$eval('.rulings input[type=search]', (e) => e.value)) === 'tenant eviction' && (await page.evaluate(() => window.heardIn.join())) === 'en-IN', await page.evaluate(() => window.heardIn.join()));
+  await tap('Read in the file');
+  check('a ruling opens at its place in the file', await sees('Part 2 of 2') && (await page.$eval('.block-text.at', (e) => e.innerText)).includes('1903 RLW') && page.url().includes('doc=') && await fits());
+  await ask('1901');
+  check('finding inside the file counts the places', await sees('1 of 2') && (await page.$eval('.block-text.at', (e) => e.innerText)).includes('1901'), await body());
+  await page.click('[aria-label="Next match"]');
+  check('the arrow goes to the next place', await sees('2 of 2') && await sees('Part 2 of 2'));
+  await shot('63-reader');
+  await page.goBack();
+  check('back returns to the results', await sees('sublets the shop') && (await page.$eval('.rulings input[type=search]', (e) => e.value)) === 'tenant eviction');
+  await ask(' ');
+  check('earlier searches are kept', await sees('Recent searches') && (await body()).includes('tenant eviction'));
+  if (process.platform === 'win32' || !existsSync(second)) writeFileSync(second, wordFile(RULINGS.slice(0, 9)));
+  await choose(second);
+  check('the same name asks before replacing', await sees('Replace Made up?') || await sees('Replace made up?'));
+  await tap('Replace', '.confirm button');
+  check('the new file takes its place', await sees('added, 2 rulings') && (await page.$$('.files li')).length === 1);
+  await page.click('.files button');
+  check('a file shows its lists', await sees('श्री राम लाल बनाम श्री श्याम लाल'));
+  await tap('Delete ', '.rulings');
+  await tap('Delete', '.confirm button');
+  check('a file can be deleted', await sees('Add your Word file of rulings') && await sees('File deleted'));
+  await tap('Undo');
+  check('and brought back', await sees('Your Word files') && await sees('Restored'));
+
+  const outside = await fetch(URL + '/api/rulings');
+  const post = await fetch(URL + '/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' });
+  check('rulings are locked without PIN', outside.status === 401 && post.status === 401 && (await fetch(URL + '/api/rulings/1')).status === 401);
+  const again = await page.evaluate(async () => {
+    const { files } = await (await fetch('/api/rulings')).json();
+    const r = await fetch('/api/rulings/' + files[0].id);
+    const tag = r.headers.get('etag');
+    return [files.length, r.status, !!tag, (await fetch('/api/rulings/' + files[0].id, { headers: { 'If-None-Match': tag }, cache: 'no-store' })).status, (await fetch('/api/rulings/999999')).status, (await fetch('/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' })).status].join();
+  });
+  check('text is sent once, bad files are refused', again === '1,200,true,304,404,400', again);
+
+  const helperSpace = await browser.createBrowserContext();
+  const helper = await helperSpace.newPage();
+  await helper.goto(URL);
+  await helper.type('#pin', '246813');
+  await helper.waitForSelector('.tabbar');
+  await helper.goto(URL + '/?tab=rulings');
+  await helper.waitForSelector('.files button');
+  await helper.click('.files button');
+  await helper.waitForSelector('.contents');
+  check('staff read the rulings and cannot delete or replace', !(await helper.$('.rulings .delete')) && (await helper.evaluate(async () => (await fetch('/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1&replace=2', { method: 'POST', body: 'x' })).status)) === 403);
+  await helper.goto(URL + '/?tab=settings');
+  check('staff choose language and colours too', await helper.waitForFunction(() => document.body.innerText.includes('Language and colours')).then(() => true, () => false));
+  await helperSpace.close();
+
+  // Speaking in the forms
+  await page.goto(URL);
+  await page.waitForSelector('.search .mic');
+  await tap('', '.tabbar .add').catch(() => page.click('.tabbar .add'));
+  await page.waitForSelector('dialog .mic');
+  const speak = async (label, words) => {
+    await page.evaluate((w) => { window.say = w; }, words);
+    const input = await field(label);
+    await input.evaluate((e) => e.closest('.mic-in').querySelector('.mic').click());
+    await pause(200);
+    return input.evaluate((e) => e.value);
+  };
+  const heard = [await speak('First party', ['ramesh', 'kumar']), await speak('Total amount (optional)', ['डेढ़', 'लाख']), await speak('Description (optional)', ['रास्ते', 'का', 'दावा'])];
+  check('speaking fills names, amounts and texts', heard.join('|') === 'Ramesh Kumar|1,50,000|रास्ते का दावा', heard.join('|'));
+  check('speaking again puts it right', (await speak('First party', ['suresh', 'kumar'])) === 'Suresh Kumar');
+  await speak('Second party', { error: 'service-not-allowed' });
+  check('it says so where speaking does not work', (await page.$eval('dialog', (e) => e.innerText)).includes('use the mic on the keyboard'));
+  await shot('64-speak');
+  await tap('Cancel', 'dialog');
+
+  // Dark and light
+  const colour = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.goto(URL + '/?tab=settings');
+  const white = await colour();
+  await tap('Dark', '.segments button');
+  await page.waitForFunction((w) => getComputedStyle(document.body).backgroundColor !== w, {}, white);
+  await pause(500);
+  const black = await colour();
+  await page.reload();
+  await page.waitForSelector('.tabbar');
+  check('dark stays after opening again', (await colour()) === black && black !== white);
+  await shot('65-dark');
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await tap('Light', '.segments button');
+  await pause(500);
+  check('light wins on a dark phone', (await colour()) === white);
+  await tap('Automatic', '.segments button');
+  await pause(500);
+  check('automatic follows the phone', (await colour()) === black);
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+
+  // Hindi
+  await Promise.all([page.waitForNavigation(), tap('हिन्दी', '.segments button')]);
+  check('the app turns to Hindi', await sees('भाषा और रंग') && await page.evaluate(() => document.documentElement.lang) === 'hi');
+  // Text that is English although no one typed it. Names and purposes stay as they were written.
+  const own = /^(?:WhatsApp|UPI|UPI ID|UPI QR|PDF|CNR|Legal|A4|English|Excel|eCourts|SMS|MB|KB|B|V\/S|Case Diary)$/;
+  for (const [name, q] of [['cases', ''], ['diary', '?tab=diary'], ['rulings', '?tab=rulings'], ['overview', '?tab=overview'], ['settings', '?tab=settings']]) {
+    await page.goto(URL + '/' + q);
+    await page.waitForSelector('.tabbar');
+    await pause(500);
+    const left = await page.evaluate((keys) => {
+      const all = new Set(keys), out = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { const t = walk.currentNode.textContent.trim(); if (all.has(t) && walk.currentNode.parentElement.checkVisibility()) out.add(t); }
+      for (const e of document.querySelectorAll('[placeholder], [aria-label]')) for (const a of ['placeholder', 'aria-label']) if (all.has(e.getAttribute(a))) out.add(e.getAttribute(a));
+      return [...out];
+    }, Object.keys(hindi).filter((k) => hindi[k] !== k));
+    const plain = left.filter((t) => !own.test(t) && !['Arguments', 'Evidence', 'Order'].includes(t));
+    check(`Hindi: ${name} has no English left and fits`, !plain.length && await fits(), plain.join(' | '));
+    await shot(`66-hindi-${name}`);
+  }
+  await page.goto(URL + '/');
+  await page.click('.tabbar .add');
+  await page.waitForSelector('dialog');
+  await shot('67-hindi-form');
+  check('Hindi: the form too', (await page.$eval('dialog', (e) => e.innerText)).includes('पहला पक्षकार'));
+  await page.evaluate(() => { window.say = ['रमेश', 'कुमार']; window.heardIn = []; document.querySelector('dialog .mic').click(); });
+  await pause(200);
+  check('Hindi: listens in Hindi', (await page.evaluate(() => window.heardIn.join())) === 'hi-IN');
+  await tap('रद्द करें', 'dialog');
+  const boxes = await page.waitForSelector('.search input');
+  await boxes.type('शर्मा');
+  check('a Hindi search finds an English case name', await sees('Sharma') && (await page.$$('.ledger li')).length < 3);
+  await page.goto(URL + '/?tab=settings');
+  await Promise.all([page.waitForNavigation(), tap('English', '.segments button')]);
+  check('and back to English', await sees('Language and colours'));
+  rmSync(dir, { recursive: true, force: true });
+  
+  const real = errors.filter((e) => !/status of (?:400|403|404)/.test(e));
+  check('no browser errors', !real.length, real.join(' | '));
+  check('no server errors', !/⨯|Error:/.test(log), log.slice(-800));
+} catch (e) {
+  failed++;
+  console.log('STOPPED', e.message, e.stack?.split('\n').find((l) => l.includes('rulings.mjs')), '\n', log.slice(-800));
+  if (process.env.SHOTS && browser) await (await browser.pages()).at(-1).screenshot({ path: process.env.SHOTS + '/stopped-rulings.png' });
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(failed ? `${failed} failed` : 'All passed');
+process.exit(failed ? 1 : 0);

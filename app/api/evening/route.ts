@@ -53,8 +53,8 @@ export async function POST(request: Request) {
     );
     if (first.length) {
       const news = await courtNews(now);
-      const alert = tomorrowAlert(await getCases(), now, news);
-      if (alert) sent = await sendAlert(alert);
+      const cases = await getCases();
+      sent = await sendAlert(() => tomorrowAlert(cases, now, news));
     }
   }
   const cleared = await clearOldFiles();
