@@ -4,9 +4,10 @@ import { useContext, useEffect, useState } from 'react';
 import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
+import { FULL, isStar, loadOf } from '@/lib/load';
 import { DateForm, NextForm } from './Forms';
 import { courtNow, CourtPick, inCourt, Pick } from './Filters';
-import { Courts, Icon } from './ui';
+import { Courts, Icon, Room } from './ui';
 
 type Entry = { c: Case; h: Hearing };
 
@@ -57,6 +58,12 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   const [hindu, setHindu] = useState<typeof import('@/lib/panchang').hinduDate | null>(null);
   useEffect(() => { import('@/lib/panchang').then((m) => setHindu(() => m.hinduDate), () => {}); }, []);
 
+  const { stars } = useContext(Room);
+  // Counted over all courts, also while one court is shown
+  const starred = new Map<string, number>();
+  for (const c of cases) for (const h of c.hearings) if (isStar(stars, h.purpose)) starred.set(h.date, (starred.get(h.date) ?? 0) + 1);
+  const heavy = starred.get(day) ?? 0;
+
   const court = courtNow(filter.court, useContext(Courts));
   const every: Entry[] = cases
     .flatMap((c) => c.hearings.map((h) => ({ c, h })))
@@ -82,7 +89,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
         <span>
           <b>{c.name}</b>
           {withDate && <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>}
-          <small>{[h.court, h.purpose].filter(Boolean).join(' · ')}</small>
+          <small>{[h.court, isStar(stars, h.purpose) ? `★ ${h.purpose}` : h.purpose].filter(Boolean).join(' · ')}</small>
           {h.source === 'ecourts' && !h.closed && <small>From eCourts</small>}
           {h.outcome && <small className="outcome">{h.outcome}</small>}
           {following && <small className="outcome">Next: {[longDate(following.date), following.purpose].filter(Boolean).join(' · ')}</small>}
@@ -145,12 +152,14 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <abbr key={d}>{d}</abbr>)}
           {dates.map((d, i) => {
             const n = on(d).length;
+            const key = starred.get(d) ?? 0;
+            const load = loadOf(key);
             return (
               <button key={d} className={d === now ? 'now' : undefined} aria-pressed={d === day} onClick={() => onPick(d)}
                 style={i ? undefined : { gridColumnStart: weekday(d) + 1 }}
-                aria-label={`${longDate(d)}, ${n} in court`}>
+                aria-label={`${longDate(d)}, ${n} in court${load && `, ${key} important, ${load === 'full' ? 'full' : 'nearly full'}`}`}>
                 {Number(d.slice(8))}
-                {n > 0 && <i>{n}</i>}
+                {(n > 0 || load) && <i className={load || undefined}>{n}</i>}
               </button>
             );
           })}
@@ -165,6 +174,9 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
             </span>
           )}
         </div>
+        {loadOf(heavy) && (
+          <p className={`load ${loadOf(heavy)}`}>{heavy} important cases on this day. {heavy >= FULL ? 'The diary is full.' : 'Nearly full.'}</p>
+        )}
         {list.length ? (
           <ul className="rows split">{list.map((e) => row(e, false))}</ul>
         ) : (

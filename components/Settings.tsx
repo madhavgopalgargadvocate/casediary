@@ -3,9 +3,10 @@
 import { useContext, useEffect, useState } from 'react';
 import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo, staffAccess } from '@/app/actions';
 import { fileSize } from '@/lib/format';
+import { FULL, NEARLY } from '@/lib/load';
 import type { Case, Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
-import { Courts, Purposes, Icon, Staff } from './ui';
+import { Courts, Purposes, Room, Icon, Staff } from './ui';
 
 export { keepAlerts };
 
@@ -17,11 +18,12 @@ export const usedBy = (cases: Case[], court: string) =>
 export const datesFor = (cases: Case[], purpose: string) =>
   cases.flatMap((c) => c.hearings).filter((h) => h.purpose.toLowerCase() === purpose.toLowerCase()).length;
 
-export function Settings({ cases, onCourt, onPurpose, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+export function Settings({ cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
   cases: Case[];
   /** Opens one court of the list, or a new one */
   onCourt: (court: string | null) => void;
   onPurpose: (purpose: string | null) => void;
+  onStar: (purpose: string, on: boolean) => void;
   /** Null until there is a staff PIN */
   staffOn: boolean | null;
   onStaffOn: (on: boolean) => void;
@@ -40,6 +42,7 @@ export function Settings({ cases, onCourt, onPurpose, staffOn, onStaffOn, owner,
   const staff = useContext(Staff);
   const courts = useContext(Courts);
   const purposes = useContext(Purposes);
+  const { stars } = useContext(Room);
   const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
   const deleted = info?.deleted;
@@ -169,11 +172,13 @@ export function Settings({ cases, onCourt, onPurpose, staffOn, onStaffOn, owner,
           <h2>Purposes</h2>
           <button className="chip" onClick={() => onPurpose(null)}><Icon name="plus" size={18} />Add purpose</button>
         </div>
+        {purposes.length > 0 && <p className="soft purposes-note">Tap the star on the important ones. In the Diary, a day with {NEARLY} of them turns orange and with {FULL} red.</p>}
         {purposes.length ? (
-          <ul className="rows">
+          <ul className="rows split">
             {purposes.map((p) => {
               const n = datesFor(cases, p);
-              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{p}</b>{n > 0 && <small>{n} court {n === 1 ? 'date' : 'dates'}</small>}</span><Icon name="edit" size={18} /></button></li>;
+              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{p}</b>{n > 0 && <small>{n} court {n === 1 ? 'date' : 'dates'}</small>}</span><Icon name="edit" size={18} /></button>
+                <button className="chip star" aria-pressed={stars.includes(p)} aria-label={`${p} is important`} onClick={() => onStar(p, !stars.includes(p))}><Icon name="star" size={20} /></button></li>;
             })}
           </ul>
         ) : (

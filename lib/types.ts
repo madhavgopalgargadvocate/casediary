@@ -64,4 +64,4 @@ export type Kind = 'case' | 'payment' | 'hearing' | 'file';
 export type Role = 'owner' | 'staff';
 
 export type Done = { ok: true } | { ok: false; error: string };
-export type Result = { ok: true; cases: Case[]; courts?: string[]; purposes?: string[]; id?: number } | { ok: false; error: string };
+export type Result = { ok: true; cases: Case[]; courts?: string[]; purposes?: string[]; stars?: string[]; id?: number } | { ok: false; error: string };

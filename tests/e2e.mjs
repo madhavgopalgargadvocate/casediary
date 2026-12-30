@@ -14,6 +14,7 @@ import { generateVAPIDKeys } from 'web-push';
 import { findNextDate, needsCheck, readCourtAnswer, readDetails, readFound } from '../lib/ecourts.ts';
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
 import { readMyCases, sameCase } from '../lib/mycases.ts';
+import { important, loadOf, overfills } from '../lib/load.ts';
 import { hinduDate } from '../lib/panchang.ts';
 
 const PORT = 3199;
@@ -157,6 +158,20 @@ const exported = (cnr, a, b, more) => ({ cino: cnr, type_name: 'CS', case_no: '2
   const d = readDetails(data({ petitioners: ['MR.ARUN JAITLEY', 'B'], respondents: ['McDonald Ltd'] }), 'X', NOW);
   check('names read as they should be written', d.parties.join('|') === 'Mr.Arun Jaitley & Anr.|McDonald Ltd' && d.next === '2027-01-04' && d.details === 'Status: Pending', JSON.stringify(d));
   check('odd search answers do no harm', readDetails(null, 'X', NOW) === null && readFound(null, NOW).length === 0 && readFound({ results: [null, {}, { cnr: 'Y' }] }, NOW)[0].name === 'Names not given');
+}
+
+{
+  let id = 0;
+  const h = (date, purpose) => ({ id: ++id, date, purpose });
+  const day = (...purposes) => [{ name: 'x', hearings: purposes.map((p) => h('2027-01-05', p)) }];
+  const stars = ['Evidence', 'Arguments'], D = '2027-01-05';
+  const three = day('Evidence', 'arguments', 'Evidence', 'Reply', ''), four = day('Evidence', 'Arguments', 'Evidence', 'Evidence'), five = day('Evidence', 'Arguments', 'Evidence', 'Evidence', 'Evidence');
+  const own = four[0].hearings[0], plain = { id: 99, date: D, purpose: 'Reply' };
+  check('three important cases are fine, four orange, five red', [0, 3, 4, 5, 9].map(loadOf).join() === ',,nearly,full,full' && important(three, stars, D).length === 3);
+  check('the full diary asks at the right moment', [
+    [three, 'Evidence', undefined, false], [four, 'Evidence', undefined, true], [four, 'Reply', undefined, false], [five, 'Reply', undefined, true], [five, '', undefined, true],
+    [four, 'Arguments', own, false], [four, 'Evidence', plain, true], [five, 'Reply', plain, false], [five, 'Evidence', { ...own, id: 98, date: '2027-01-06' }, true],
+  ].every(([cases, purpose, old, want]) => overfills(cases, stars, D, purpose, old) === want) && !overfills(five, [], D, 'Evidence'));
 }
 
 {
@@ -1286,6 +1301,88 @@ try {
     await tap('Save', 'dialog');
     await sees('Case saved');
     check('a purpose for today puts today in the diary', (await block('Court dates')).includes('Reply'), await block('Court dates'));
+
+    // Important purposes, and a day that fills up
+    {
+      const D = until(75);
+      const badge = () => page.$eval('.days [aria-pressed="true"]', (e) => [e.getAttribute('aria-label'), e.querySelector('i')?.className ?? '', e.querySelector('i') && getComputedStyle(e.querySelector('i')).backgroundColor].join('|'));
+      const toDay = async () => {
+        await page.goto(URL + '/?tab=diary');
+        const label = `${Number(D.slice(8))} ${new Date(D + 'T00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' })} ${D.slice(0, 4)},`;
+        for (let i = 0; i < 5; i++) {
+          if (await page.$$eval('.days button', (l, label) => { const b = l.find((x) => x.getAttribute('aria-label').includes(label)); b?.click(); return !!b; }, label)) break;
+          await page.click('[aria-label="Next month"]');
+        }
+        await page.waitForSelector('.days [aria-pressed="true"]');
+      };
+      const start = async (name, purpose) => {
+        await page.goto(URL);
+        await page.click('.add');
+        await type('First party', name);
+        await setIn('Date', D);
+        await (await field('Purpose (optional)')).select(purpose);
+        await tap('Save', 'dialog');
+      };
+      await page.goto(URL + '/?tab=settings');
+      for (const p of ['Evidence', 'Arguments']) {
+        await (await page.waitForSelector(`[aria-label="${p} is important"]`)).evaluate((e) => e.click());
+        await page.waitForSelector(`[aria-label="${p} is important"][aria-pressed="true"]`);
+      }
+      await page.$$eval('.block h2', (l) => l.find((e) => e.innerText === 'Purposes').scrollIntoView({ block: 'center' }));
+      await shot('58-stars');
+      check('stars fit the screen', await fits());
+      for (const [name, p] of [['Full A', 'Evidence'], ['Full B', 'Arguments'], ['Full C', 'Evidence'], ['Full Plain', 'Order']]) { await start(name, p); await sees('Case saved'); }
+      await toDay();
+      check('three important cases leave the day as it is', !(await badge()).includes('nearly') && !(await page.$('.load')) && (await body()).includes('★ Evidence'), await badge());
+      await start('Full D', 'Arguments');
+      check('the fourth is saved without a question', await sees('Case saved'));
+      await toDay();
+      check('four important cases turn the day orange', (await badge()).includes('4 important, nearly full|nearly|rgb(245, 158, 11)') && await sees('Nearly full.'), await badge());
+      await shot('59-orange');
+      await start('Full E', 'Evidence');
+      check('the fifth is asked about first', await sees('Your diary is full') && await sees('already has 4 important cases') && await sees('Do you really want to add this one?'));
+      await shot('60-full');
+      await tap('Cancel', '.confirm');
+      await page.waitForFunction(() => !document.querySelector('.confirm') && document.querySelector('dialog.sheet .strong')?.innerText === 'Save');
+      check('Cancel goes back to the form with nothing lost', (await (await field('First party')).evaluate((e) => e.value)) === 'Full E' && !(await body()).includes('Case saved'));
+      await tap('Save', 'dialog.sheet header');
+      await tap('Add anyway', '.confirm');
+      check('Add anyway saves it', await sees('Case saved'));
+      await toDay();
+      check('five important cases turn the day red', (await badge()).includes('5 important, full|full|rgb(217, 45, 32)') && await sees('The diary is full.'), await badge());
+      await shot('61-red');
+      check('a full day fits the screen', await fits());
+      // Any case on a red day, here from the diary's own form and by moving a date
+      await page.click('.add');
+      await page.waitForSelector('dialog');
+      await (await field('Case')).select(await page.$$eval('dialog option', (l) => l.find((o) => o.text.includes('Bansal')).value));
+      await setIn('Court date', D);
+      await tap('Save', 'dialog');
+      check('a red day asks for every new case', await sees('already has 5 important cases'));
+      await tap('Cancel', '.confirm');
+      await tap('Cancel', 'dialog.sheet');
+      await page.waitForFunction(() => !document.querySelector('dialog'));
+      const plainForm = '.next-form[aria-label="Court date: Full Plain"]';
+      await page.select(plainForm + ' .field:last-of-type select', 'Evidence');
+      await page.click(plainForm + ' .button');
+      check('making a case important on a full day asks too', await sees('Your diary is full'));
+      await tap('Cancel', '.confirm');
+      await page.waitForFunction((q) => !document.querySelector('.confirm') && document.querySelector(q + ' .button').innerText === 'Save', {}, plainForm);
+      check('the diary keeps what was chosen', (await page.$eval(plainForm + ' .field:last-of-type select', (e) => e.value)) === 'Evidence');
+      for (const name of ['Full A', 'Full B', 'Full C', 'Full Plain', 'Full D', 'Full E']) {
+        await page.goto(URL);
+        await tap(name, 'main');
+        await sees('Court dates');
+        await tap('Delete', '.actions');
+        await page.click('.confirm .button');
+        await sees('Case deleted');
+      }
+      await page.goto(URL + '/?tab=settings');
+      for (const p of ['Evidence', 'Arguments']) {
+        await (await page.waitForSelector(`[aria-label="${p} is important"]`)).evaluate((e) => e.click());
+        await page.waitForSelector(`[aria-label="${p} is important"][aria-pressed="false"]`);
+      }
+    }
 
     // Renamed and removed
     await page.goto(URL + '/?tab=settings');

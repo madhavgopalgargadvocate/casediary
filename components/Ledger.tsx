@@ -2,9 +2,10 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
+import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, starPurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
 import type { Case, CaseFile, Hearing, Kind, Payment, Result, Role } from '@/lib/types';
+import { important, overfills } from '@/lib/load';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
 import { prepareFile } from '@/lib/compress';
@@ -14,7 +15,7 @@ import { ImportSheet } from './ImportSheet';
 import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
 import { datesFor, keepAlerts, Settings, usedBy } from './Settings';
-import { Confirm, Courts, HideAmounts, Icon, Purposes, Staff } from './ui';
+import { Confirm, Courts, HideAmounts, Icon, Purposes, Room, Staff } from './ui';
 
 type Open =
   | { sheet: 'case'; item?: Case; more?: boolean }
@@ -33,7 +34,7 @@ type Open =
   | { sheet: 'staff' }
   | null;
 
-type Ask = { title: string; text: string; action: string; onYes: () => void } | null;
+type Ask = { title: string; text: string; action: string; onYes: () => void; onNo?: () => void } | null;
 
 const TABS = { cases: 'Cases', diary: 'Diary', overview: 'Overview', settings: 'Settings' };
 type Tab = keyof typeof TABS;
@@ -50,10 +51,11 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function Ledger({ initial, initialCourts, initialPurposes, profile, alertKey, version }: {
+export function Ledger({ initial, initialCourts, initialPurposes, initialStars, profile, alertKey, version }: {
   initial: Case[];
   initialCourts: string[];
   initialPurposes: string[];
+  initialStars: string[];
   profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null };
   alertKey: string;
   /** Changes with every update of the app */
@@ -62,6 +64,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
   const [cases, setCases] = useState(initial);
   const [courts, setCourts] = useState(initialCourts);
   const [purposes, setPurposes] = useState(initialPurposes);
+  const [stars, setStars] = useState(initialStars);
   const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>({ court: '', sort: '' });
   const [overviewCourt, setOverviewCourt] = useState('');
   const [owner, setOwner] = useState(profile.name);
@@ -121,7 +124,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
     // An app left open for days must not show old figures.
     const onShow = () => {
       if (document.visibilityState !== 'visible') return;
-      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.purposes) setPurposes(r.purposes); } }).catch(() => {});
+      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.purposes) setPurposes(r.purposes); if (r.stars) setStars(r.stars); } }).catch(() => {});
       // After an update the app loads itself again, but never while something is being typed.
       fetch('/api/version', { cache: 'no-store' })
         .then(async (r) => {
@@ -155,6 +158,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
       setCases(r.cases);
       if (r.courts) setCourts(r.courts);
       if (r.purposes) setPurposes(r.purposes);
+      if (r.stars) setStars(r.stars);
       done(r.id);
       return null;
     } catch {
@@ -200,6 +204,28 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
   async function dropCourt(court: string) {
     setOpen(null);
     const problem = await send(() => removeCourt(court), () => say('Court removed'));
+    if (problem) say(problem);
+  }
+
+  /** Asks before a day gets too many important cases. */
+  const askRoom: React.ContextType<typeof Room>['ask'] = (day, purpose, old) => {
+    if (day < today() || !overfills(cases, stars, day, purpose, old)) return Promise.resolve(true);
+    const there = important(cases, stars, day, old?.id);
+    const names = there.slice(0, 5).map((e) => e.c.name).join(', ');
+    return new Promise((answer) => {
+      const end = (yes: boolean) => () => { setAsk(null); answer(yes); };
+      setAsk({
+        title: 'Your diary is full',
+        text: `${longDate(day)} already has ${there.length} important cases: ${names}${there.length > 5 ? ' and more' : ''}. Do you really want to add this one?`,
+        action: 'Add anyway',
+        onYes: end(true),
+        onNo: end(false),
+      });
+    });
+  };
+
+  async function star(purpose: string, on: boolean) {
+    const problem = await send(() => starPurpose(purpose, on), () => say(on ? `${purpose} is marked important` : `${purpose} is not marked now`));
     if (problem) say(problem);
   }
 
@@ -255,6 +281,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
     <Staff value={staff}>
     <Courts value={courts}>
     <Purposes value={purposes}>
+    <Room value={{ stars, ask: askRoom }}>
     <HideAmounts value={hidden}>
       <header className="topbar">
         {current ? (
@@ -306,7 +333,7 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
             onNext={(next) => say(`Next date ${longDate(next)}`)}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (
-          <Settings cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -406,8 +433,9 @@ export function Ledger({ initial, initialCourts, initialPurposes, profile, alert
       {open?.sheet === 'staff' && (
         <StaffPinSheet onClose={close} onSaved={() => { setStaffOn(true); close(); say('Staff PIN saved'); }} />
       )}
-      {ask && <Confirm {...ask} onNo={() => setAsk(null)} />}
+      {ask && <Confirm {...ask} onNo={ask.onNo ?? (() => setAsk(null))} />}
     </HideAmounts>
+    </Room>
     </Purposes>
     </Courts>
     </Staff>

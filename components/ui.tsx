@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import type { Hearing } from '@/lib/types';
 import { groupDigits, inWords, parseAmount, rupees } from '@/lib/format';
 
 export const HideAmounts = createContext(false);
@@ -11,6 +12,13 @@ export const Staff = createContext(false);
 export const Courts = createContext<string[]>([]);
 /** The purposes to choose from, A to Z */
 export const Purposes = createContext<string[]>([]);
+
+/** The important purposes, and the question before a day gets too many of them */
+export const Room = createContext<{
+  stars: string[];
+  /** True when the court date may be saved. `old` is the one being changed. */
+  ask: (day: string, purpose: string, old?: Pick<Hearing, 'id' | 'date' | 'purpose'>) => Promise<boolean>;
+}>({ stars: [], ask: async () => true });
 
 export function Money({ value }: { value: number }) {
   return useContext(HideAmounts) ? (
@@ -47,6 +55,7 @@ const paths = {
   cases: 'M5 4h14v16H5zM9 4v16M12 9h4M12 13h4',
   filter: 'M4 6h16M7 12h10M10 18h4',
   overview: 'M5 20v-7M12 20V5M19 20v-10',
+  star: 'M12 4l2.500 5.100 5.500.800-4 3.900 1 5.500-5-2.600-5 2.600 1-5.500-4-3.900 5.500-.800z',
   check: 'M5 12.500l4.500 4.500L19 7.500',
   chat: 'M4 20l1.300-4A8 8 0 1 1 8.200 18.800z',
   calendar: 'M5 6h14v14H5zM5 10.500h14M9 3.500V8M15 3.500V8',

@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { casesFor, getCases, getCourts, getDeleted, getPurposes } from '@/lib/data';
+import { casesFor, getCases, getCourts, getDeleted, getPurposes, getStars } from '@/lib/data';
 import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
@@ -47,8 +47,8 @@ async function run(change?: () => Promise<number | void>, allow: Role = 'owner')
   if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    const [cases, courts, purposes] = await Promise.all([casesFor(role), getCourts(), getPurposes()]);
-    return { ok: true, cases, courts, purposes, id };
+    const [cases, courts, purposes, stars] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars()]);
+    return { ok: true, cases, courts, purposes, stars, id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     console.error(error);
@@ -95,6 +95,13 @@ export async function savePurpose(old: string | null, name: string) {
        update hearings set purpose=$2 where lower(purpose)=lower($1) and exists (select 1 from listed)`,
       [from, to],
     );
+  });
+}
+
+/** Marks a purpose as important, or takes the mark away. */
+export async function starPurpose(name: string, on: boolean) {
+  return run(async () => {
+    found(await query('update purposes set star=$2 where lower(name)=lower($1) returning id', [text(name, 200), on === true]));
   });
 }
 

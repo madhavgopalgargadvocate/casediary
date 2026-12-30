@@ -4,10 +4,11 @@ import { useContext, useEffect, useState } from 'react';
 import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, savePurpose, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
 import { findNextDate } from '@/lib/ecourts';
 import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
+import { important, loadOf } from '@/lib/load';
 import { receiptLink } from '@/lib/share';
 import type { Case, CaseFile, Done, Hearing, Payment, Result } from '@/lib/types';
 import { Finder, type Filled } from './Finder';
-import { AmountField, Courts, Field, Icon, Purposes, Sheet, Staff } from './ui';
+import { AmountField, Courts, Field, Icon, Purposes, Room, Sheet, Staff } from './ui';
 
 /** A random UUID. crypto.randomUUID is missing on plain http, such as a preview over Wi-Fi. */
 export function newKey() {
@@ -69,13 +70,15 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
 const ADD = '+';
 
 /** One of a list, or a new one typed in, which then joins the list */
-function ListField({ label, value, options, add, hint, onChange }: {
+function ListField({ label, value, options, add, hint, starred = [], onChange }: {
   label: string;
   value: string;
   options: string[];
   /** The last choice, for typing a new one */
   add: string;
   hint?: React.ReactNode;
+  /** Shown with a star */
+  starred?: string[];
   onChange: (value: string) => void;
 }) {
   const [typed, setTyped] = useState(false);
@@ -96,7 +99,7 @@ function ListField({ label, value, options, add, hint, onChange }: {
       }}>
         <option value="">Not chosen</option>
         {value && !options.includes(value) && <option value={value}>{value}</option>}
-        {options.map((c) => <option key={c} value={c}>{c}</option>)}
+        {options.map((c) => <option key={c} value={c}>{starred.includes(c) ? `★ ${c}` : c}</option>)}
         <option value={ADD}>{add}</option>
       </select>
     </Field>
@@ -106,7 +109,7 @@ function ListField({ label, value, options, add, hint, onChange }: {
 type ListProps = { label: string; value: string; hint?: React.ReactNode; onChange: (value: string) => void };
 
 const CourtField = (p: ListProps) => <ListField {...p} options={useContext(Courts)} add="Add a new court…" />;
-const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} add="Add a new purpose…" />;
+const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} starred={useContext(Room).stars} add="Add a new purpose…" />;
 
 /** One purpose of the list in Settings */
 export function PurposeSheet({ purpose, used, send, onClose, onDelete, onSaved }: Common & {
@@ -202,6 +205,17 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
   }
   const fromCourt = !item && !!filled?.next && date === filled.next;
   const listed = !item && date >= today() && (fromCourt || !!purpose.trim());
+  const { ask } = useContext(Room);
+  /** Asks when the court date that comes from this form fills up its day */
+  const hasRoom = () => {
+    if (!item) return listed || date > today() ? ask(date, purpose) : true;
+    const typed = purpose.trim() !== (coming?.purpose ?? '') ? purpose : undefined;
+    if (date === item.date || date <= today()) return typed !== undefined && purposeDay ? ask(purposeDay, typed, coming) : true;
+    // The entry on the new day, or the one that moves there with the case date
+    const open = item.hearings.filter((h) => !h.closed);
+    const old = open.find((h) => h.date === date) ?? open.find((h) => h.source === 'case');
+    return ask(date, typed ?? old?.purpose ?? '', old);
+  };
   /** The court date the purpose belongs to. None for a day that has passed. */
   const purposeDay = item && date === item.date && coming ? coming.date : date >= today() ? date : coming?.date;
 
@@ -213,6 +227,7 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
+    if (!(await hasRoom())) return '';
     return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court,
       ...(item
         ? purposeDay && purpose.trim() !== (coming?.purpose ?? '') && { purpose, purposeDay }
@@ -337,13 +352,18 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
   );
 }
 
+/** The case's own open entry on that day, which a next date joins */
+const there = (c: Case, day: string) => c.hearings.find((h) => h.date === day && !h.closed);
+
 /** Says the weekday, and how busy that day already is, before he agrees to a date. */
 export function DayHint({ day, cases, except }: { day: string; cases: Case[]; except?: number }) {
+  const { stars } = useContext(Room);
   if (!day) return null;
+  const busy = important(cases, stars, day, except).length;
   const n = cases.flatMap((c) => c.hearings).filter((h) => h.date === day && h.id !== except).length;
   return (
-    <span className={weekday(day) === 0 ? 'warn' : 'words'}>
-      {dayName(day)}, {n ? `${n} other ${n === 1 ? 'case' : 'cases'} that day` : 'no other case that day'}
+    <span className={weekday(day) === 0 || loadOf(busy) ? 'warn' : 'words'}>
+      {dayName(day)}, {n ? `${n} other ${n === 1 ? 'case' : 'cases'} that day` : 'no other case that day'}{busy > 0 && `, ${busy} important`}
     </span>
   );
 }
@@ -358,6 +378,7 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
   const [key] = useState(newKey);
   const [next, setNext] = useState('');
   const [purpose, setPurpose] = useState('');
+  const { ask } = useContext(Room);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -370,6 +391,7 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
     const forms = [...document.querySelectorAll<HTMLFormElement>('.next-form')];
     const following = matchMedia('(hover: hover)').matches ? forms[forms.indexOf(e.currentTarget) + 1] : undefined;
     setBusy(true);
+    if (!(await ask(next, purpose || there(of, next)?.purpose || '', there(of, next)))) return setBusy(false);
     const problem = await send(() => closeHearing({ id: item.id, key, outcome: '', next, purpose }), () => {
       onSaved(next);
       following?.querySelector('input')?.focus();
@@ -398,6 +420,7 @@ export function DateForm({ of, item, send, onSaved }: Pick<Common, 'send'> & { o
   const [purpose, setPurpose] = useState(item.purpose);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { ask } = useContext(Room);
   const changed = court !== item.court || date !== item.date || purpose !== item.purpose;
 
   async function submit(e: React.FormEvent) {
@@ -405,6 +428,7 @@ export function DateForm({ of, item, send, onSaved }: Pick<Common, 'send'> & { o
     if (busy) return;
     if (!date) return setError('Choose the date of hearing.');
     setBusy(true);
+    if (!(await ask(date, purpose, item))) return setBusy(false);
     const problem = await send(() => saveHearing({ id: item.id, key, caseId: of.id, date, court, purpose, outcome: '' }),
       () => onSaved(date === item.date ? null : date));
     setBusy(false);
@@ -438,12 +462,14 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
   const [court, setCourt] = useState(item?.court ?? of?.court ?? '');
   const [purpose, setPurpose] = useState(item?.purpose ?? '');
   const [outcome, setOutcome] = useState(item?.outcome ?? '');
+  const { ask } = useContext(Room);
   const [pasted, setPasted] = useState('');
   const fromText = pasted ? findNextDate(pasted, today()) : null;
 
   async function save() {
     if (!caseId) return 'Choose the case.';
     if (!date) return 'Choose the court date.';
+    if (!(await ask(date, purpose, item))) return '';
     return p.send(() => saveHearing({ id: item?.id, key, caseId, date, court, purpose, outcome }), onSaved);
   }
 
@@ -502,11 +528,13 @@ export function CloseSheet({ cases, of, item, onSaved, ...p }: Omit<Common, 'onD
   const [next, setNext] = useState('');
   const [purpose, setPurpose] = useState('');
   const [none, setNone] = useState(false);
+  const { ask } = useContext(Room);
 
   async function save() {
     if (!none && !next) return 'Choose the next date, or tick “No next date”.';
     if (!none && next <= item.date) return 'The next date must be after this one.';
     const day = none ? null : next;
+    if (day && !(await ask(day, purpose || there(of, day)?.purpose || '', there(of, day)))) return '';
     return p.send(() => closeHearing({ id: item.id, key, outcome, next: day, purpose }), () => onSaved(day));
   }
 
