@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import { generateVAPIDKeys } from 'web-push';
 import { findNextDate, needsCheck, readCourtAnswer, readDetails, readFound } from '../lib/ecourts.ts';
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
+import { readMyCases, sameCase } from '../lib/mycases.ts';
 import { hinduDate } from '../lib/panchang.ts';
 
 const PORT = 3199;
@@ -131,6 +132,22 @@ check('CNR numbers', cleanCnr('mhau01-999999-2015') === 'MHAU019999992015' && cl
   const read = (next, more, now = NOW) => readCourtAnswer(caseAnswer(cnr, { next, more }), cnr, now);
   check('reads the eCourts answer', read('2027-01-04').next === '2027-01-04' && read('2027-01-04').caseNo === 'CS 77/2026' && read('2026-12-01').next === null
     && read(null).next === null && read('2027-01-04', { caseStatus: 'DISPOSED' }).next === null && read('2027-01-04', { cnr: 'DLND020047882016' }) === null && readCourtAnswer(null, cnr, NOW) === null);
+}
+
+// One case as the official eCourts app writes it in its export
+const exported = (cnr, a, b, more) => ({ cino: cnr, type_name: 'CS', case_no: '200100000772026', reg_year: 2026, reg_no: 77, petparty_name: a, resparty_name: b, fil_year: '2026', fil_no: '90',
+  establishment_name: 'Civil Courts, Jaipur, ', establishment_code: 'RJJP01', state_code: '9', district_code: '8', date_next_list: null, date_of_decision: null, date_last_list: null,
+  updated: true, court_no_desg_name: 'Civil Judge No. 2', note: '', disp_name: '', purpose_name: 'Evidence ', ...more });
+{
+  const rows = [exported('RJJP010000012026', 'RAM LAL', 'State of Rajasthan', { date_next_list: '2027-01-04', date_last_list: '2026-12-01' }), exported('RJJP010000022026', 'A', 'B', { date_next_list: '2026-12-20', date_last_list: '2026-11-20' }),
+    exported('RJJP010000032026', 'C', 'D', { date_next_list: '2027-02-01', date_of_decision: '2026-12-02', reg_no: 0 })];
+  const ways = [JSON.stringify(rows.map((x) => JSON.stringify(x))), '\uFEFF' + JSON.stringify(rows), rows.map((x) => JSON.stringify(x)).join('\r\n')].map((x) => readMyCases(x, NOW));
+  const [one, two, three] = ways[0];
+  check('reads the export of the eCourts app', ways.every((w) => JSON.stringify(w) === JSON.stringify(ways[0])) && one.name === 'Ram Lal V/S State of Rajasthan' && one.caseNo === 'CS 77/2026' && one.next === '2027-01-04' && one.last === '2026-12-01'
+    && one.purpose === 'Evidence' && one.court === 'Civil Judge No. 2, Civil Courts, Jaipur' && two.next === null && two.last === '2026-12-20' && three.over && three.next === null && three.caseNo === 'CS 90/2026', JSON.stringify(ways[0]));
+  check('other files give no cases', ['', 'hello', '[]', '{"a":1}', '[1,null,"x"]', '%PDF-1.4'].every((x) => readMyCases(x, NOW).length === 0));
+  const mine = [{ cnr: '', name: 'Ram Lal Versus State of Rajasthan' }, { cnr: 'RJJP010000022026', name: 'Other' }];
+  check('a case already here is known by CNR or by both names', sameCase(one, mine) === mine[0] && sameCase(two, mine) === mine[1] && !sameCase(three, mine) && !sameCase(one, [mine[0], mine[0]]));
 }
 
 {
@@ -749,8 +766,49 @@ try {
     check('no credit explained in the search', await sees('credit is finished'));
     court.broke = false;
     await tap('Cancel', 'dialog');
+
+    // The free way: the file from the official eCourts app
+    const [I, J, K] = ['RJJP020000012026', 'RJJP020000022026', 'RJJP020000032026'];
+    const box = mkdtempSync(join(tmpdir(), 'ledger-'));
+    const bring = async (rows) => {
+      writeFileSync(join(box, 'myCases.txt'), typeof rows === 'string' ? rows : JSON.stringify(rows.map((x) => JSON.stringify(x))));
+      await page.goto(URL + '/?tab=settings');
+      await tap('Import from the eCourts app', 'main');
+      await (await page.waitForSelector('dialog input[type=file]')).uploadFile(join(box, 'myCases.txt'));
+    };
+    const spent = [court.searches.length, court.reads.length, court.refreshes.length].join();
+    await bring('not a case list');
+    check('a wrong file is explained', await sees('No cases were found in this file'));
+    const first = [exported(I, 'IMPORT ONE', 'STATE', { date_next_list: until(33), date_last_list: until(-9) }), exported(J, 'Import Two', 'State', { date_next_list: until(34), court_no_desg_name: 'ACJM 3' }),
+      exported(K, 'Import Done', 'State', { date_of_decision: until(-40), date_last_list: until(-40) })];
+    await bring(first);
+    check('finished cases start unticked', await sees('New: 2 of 3 chosen'));
+    await type('Civil Judge No. 2, Civil Courts, Jaipur', 'MJM');
+    await page.$eval('dialog .found-cases', (e) => e.scrollIntoView());
+    await shot('52-import');
+    check('import fits the screen', await fits());
+    await tap('Import', 'dialog header .strong');
+    check('cases come in from the file', await sees('2 cases added'));
+    await page.goto(URL);
+    await tap('Import One V/S State', 'main');
+    await sees('Court dates');
+    const dates1 = await block('Court dates');
+    check('an imported case has its dates, purpose, CNR and court', dates1.includes('Evidence') && dates1.includes('MJM') && (await page.$$eval('.block', (l) => l.find((e) => e.querySelector('h2')?.innerText === 'Court dates').querySelectorAll('li').length)) === 2 && (await body()).includes(`CNR ${I}`) && (await body()).includes('CS 77/2026'), dates1);
+    await shot('53-imported');
+    await bring([{ ...first[0], date_next_list: until(47), purpose_name: 'Final Arguments' }, first[1]]);
+    check('a later file only checks the cases already here', await sees('2 cases already in the app') && await sees('No new cases in this file'));
+    await tap('Import', 'dialog header .strong');
+    await sees('2 cases checked for new dates');
+    await page.goto(URL);
+    check('nothing is added twice', (await page.$$eval('main a, main button', (l) => l.filter((e) => e.innerText.includes('Import Two')).length)) === 1);
+    await tap('Import One V/S State', 'main');
+    await sees('Court dates');
+    check('a changed date is offered, not forced', (await block('Client and court')).includes('Use ') && (await block('Court dates')) === dates1);
+    check('the import costs nothing', spent === [court.searches.length, court.reads.length, court.refreshes.length].join());
+    rmSync(box, { recursive: true });
+
     // Leave the lists as the next checks expect them
-    for (const name of ['Abhinav Kumar', 'Today V/S']) {
+    for (const name of ['Abhinav Kumar', 'Today V/S', 'Import One', 'Import Two']) {
       await page.goto(URL);
       await tap(name, 'main');
       await sees('Court dates');

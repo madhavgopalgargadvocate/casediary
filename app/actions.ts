@@ -6,7 +6,8 @@ import { sendAlert, tomorrowAlert } from '@/lib/alerts';
 import { casesFor, getCases, getCourts, getDeleted } from '@/lib/data';
 import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
-import { checkCases, courtStates, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
+import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
+import { sameCase, type MyCase } from '@/lib/mycases';
 import { STORAGE_LIMIT } from '@/lib/files';
 import type { Done, Kind, Result, Role } from '@/lib/types';
 
@@ -352,6 +353,49 @@ export async function checkEcourts(caseId: number) {
     if (!c?.cnr) throw new Invalid('Add the CNR number first.');
     const { stopped } = await checkCases([c], 40000);
     if (stopped) throw new Invalid(stopped);
+  });
+}
+
+/**
+ * Saves cases from the file of the official eCourts app. A case already here only gets its next date,
+ * the same way as from an eCourts check, so doing it twice adds nothing twice.
+ */
+export async function importCases(rows: (MyCase & { short: string })[]) {
+  return run(async () => {
+    if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new Invalid('Please choose the file again.');
+    const now = today();
+    const cases = await getCases();
+    for (const row of rows) {
+      const cnr = cleanCnr(text(row?.cnr, 40));
+      const name = text(row?.name, 200);
+      if (!cnr || !name) continue;
+      const over = row.over === true;
+      const next = !over && isDay(row.next) && row.next >= now ? row.next : null;
+      const last = isDay(row.last) && row.last < now ? row.last : null;
+      const [purpose, caseNo, place] = [text(row.purpose, 200), text(row.caseNo, 100), text(row.court, 500)];
+      const status = over ? 'DISPOSED' : 'PENDING';
+      const known = sameCase({ cnr, name }, cases);
+      if (known) {
+        if (!known.cnr) await query("update cases set cnr=$1, updated_at=now() where id=$2 and cnr=''", [cnr, known.id]);
+        // The long court name is left out. His own court on the case is used.
+        await fillIn({ ...known, cnr }, { next, purpose, status, court: '', caseNo, business: {} });
+        continue;
+      }
+      const court = await courtName(row.short);
+      await query(
+        `with made as (
+           insert into cases (client_key, name, case_date, total_amount, description, case_no, cnr, court,
+             ecourts_checked_at, ecourts_next, ecourts_purpose, ecourts_status)
+           select gen_random_uuid(), $1::text, coalesce($2::date, $3::date, $4::date), 0, $5::text, $6::text, $7::text, $8::text,
+             now(), $3::date, $9::text, $10::text
+           where not exists (select 1 from cases where cnr=$7::text and deleted_at is null) returning id
+         )
+         insert into hearings (client_key, case_id, hearing_date, court, purpose, source, closed)
+         select gen_random_uuid(), made.id, d.day, $8::text, d.purpose, 'ecourts', d.closed
+         from made, (values ($2::date, ''::text, true), ($3::date, $9::text, false)) as d(day, purpose, closed) where d.day is not null`,
+        [name, last, next, now, place && `Court: ${place}`, caseNo, cnr, court, purpose, status],
+      );
+    }
   });
 }
 

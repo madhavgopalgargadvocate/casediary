@@ -12,7 +12,7 @@ const nextDate = (c: Case, now: string) =>
 
 const NONE = { court: '', when: '', from: '', to: '', money: '', sort: '' };
 
-export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id: number) => void; onAdd: () => void }) {
+export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; onOpen: (id: number) => void; onAdd: () => void; onImport: () => void }) {
   const staff = useContext(Staff);
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -56,6 +56,7 @@ export function CasesTab({ cases, onOpen, onAdd }: { cases: Case[]; onOpen: (id:
         <h2>Add your first case</h2>
         <p>{staff ? 'Enter the case name and date.' : 'Enter the name. The amount and payments can be added later.'}</p>
         <button className="button" onClick={onAdd}>New case</button>
+        {!staff && <button className="button quiet" onClick={onImport}>Import from the eCourts app</button>}
       </div>
     );
 

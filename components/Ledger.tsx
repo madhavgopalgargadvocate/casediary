@@ -10,6 +10,7 @@ import { CasesTab } from './CasesTab';
 import { prepareFile } from '@/lib/compress';
 import { receiptLink } from '@/lib/share';
 import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, StaffPinSheet, UpiSheet } from './Forms';
+import { ImportSheet } from './ImportSheet';
 import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
 import { keepAlerts, Settings, usedBy } from './Settings';
@@ -24,6 +25,7 @@ type Open =
   | { sheet: 'file'; file: CaseFile }
   | { sheet: 'collect'; of: Case }
   | { sheet: 'court'; court: string | null }
+  | { sheet: 'import' }
   | { sheet: 'upi' }
   | { sheet: 'name' }
   | { sheet: 'pin' }
@@ -297,7 +299,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
-          <CasesTab cases={cases} onOpen={openCase} onAdd={() => setOpen({ sheet: 'case' })} />
+          <CasesTab cases={cases} onOpen={openCase} onAdd={() => setOpen({ sheet: 'case' })} onImport={() => setOpen({ sheet: 'import' })} />
         </div>
       </main>
 
@@ -372,6 +374,9 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
         <CourtSheet court={open.court} used={open.court ? usedBy(cases, open.court) : 0} send={send} onClose={close}
           onDelete={() => open.court && dropCourt(open.court)}
           onSaved={() => { close(); say('Court saved'); }} />
+      )}
+      {open?.sheet === 'import' && (
+        <ImportSheet cases={cases} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />
       )}
       {open?.sheet === 'upi' && (
         <UpiSheet upi={upi} onClose={close} onSaved={(u) => { setUpi(u); close(); say('UPI ID saved'); }} />

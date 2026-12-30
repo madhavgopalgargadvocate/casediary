@@ -197,7 +197,7 @@ export const lookUp = (cnr: string, wait: number) => answer<CourtDetails & { fre
 });
 
 /** Saves the answer. Returns true when it put a new date in the diary. */
-async function fillIn(c: Case, a: CourtAnswer) {
+export async function fillIn(c: Case, a: CourtAnswer) {
   const now = today();
   await query(
     `update cases set ecourts_checked_at=now(), ecourts_next=$1::date, ecourts_purpose=$2, ecourts_status=$3, ecourts_note='',

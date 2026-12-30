@@ -28,7 +28,7 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
   alertKey: string;
   send: (change: () => Promise<Result>, done: () => void) => Promise<string | null>;
   say: (text: string) => void;
-  onOpen: (sheet: 'name' | 'pin' | 'upi' | 'staff') => void;
+  onOpen: (sheet: 'name' | 'pin' | 'upi' | 'staff' | 'import') => void;
   onAsk: (ask: { title: string; text: string; action: string; onYes: () => void }) => void;
   onAsked: () => void;
 }) {
@@ -156,6 +156,13 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
         ) : (
           <p className="soft">Add your courts once. Then choose one from the list in every case and court date.</p>
         )}
+      </section>
+
+      <section className="block">
+        <h2>Free import from eCourts</h2>
+        <ul className="rows">
+          <li><button onClick={() => onOpen('import')}><span><b>Import from the eCourts app</b><small>Brings all your cases with CNR, case no. and next date. Do it again any time for new dates.</small></span><Icon name="download" size={20} /></button></li>
+        </ul>
       </section>
 
       <Alerts alertKey={alertKey} say={say} />

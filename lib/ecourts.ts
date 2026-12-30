@@ -52,13 +52,13 @@ export type CourtAnswer = {
   business: Record<string, string>;
 };
 
-const words = (v: unknown, max: number) =>
+export const words = (v: unknown, max: number) =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/^-+$/, '').slice(0, max) : '';
 
 const list = (v: unknown) => (Array.isArray(v) ? v : [v]).map((x) => words(x, 200)).filter(Boolean);
 
 /** "MR.ARUN JAITLEY" -> "Mr.Arun Jaitley". A name that already has small letters is kept. */
-const calm = (name: string) =>
+export const calm = (name: string) =>
   /[a-z]/.test(name) ? name : name.toLowerCase().replace(/(^|[\s.(&-])([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
 
 /** The first name of one side, and "& Anr." or "& Ors." for the rest */

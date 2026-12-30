@@ -345,6 +345,19 @@ small.warn, small .warn { font-size: 14px; }
 .found-cases small { color: var(--soft); font-size: 14px; }
 .found-cases small.warn { color: var(--warn); }
 
+/* Bringing in the file of the eCourts app */
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.steps b { font-weight: 600; }
+.pick-file { position: relative; }
+.pick-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.pick-file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sheet-body h3 { font-size: 16px; font-weight: 600; }
+.found-cases .tick { padding: 6px 0; }
+.found-cases .tick input { flex: none; }
+.found-cases .tick span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.found-cases .tick b { font-weight: 600; }
+.short-courts { display: grid; gap: 14px; }
+
 /* Client details, files and QR */
 details { display: grid; }
 summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--accent); cursor: pointer; list-style: none; }
