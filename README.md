@@ -7,11 +7,12 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Cases:** serial no. (1 for the oldest case, closes up after a delete, hidden from staff), name, date, total, received, pending and description. Open a case to add dated payments.
 - **Promised date:** set the day a client promised to pay. Late promises and the next 7 days show in Overview.
   **Add to iPhone Calendar** creates an event at 10:00 am India time on that day.
-- **Diary:** court dates on a month calendar, today's list, dates still to be updated, and the next date after court.
+- **Diary:** court dates on a month calendar, dates still to be updated, and the chosen day as a table with the columns of the printed page. Court, purpose, next date and contact number are changed right in it.
 - **Client and court:** client mobile (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
 - **All cases at once (needs the ecourtsindia.com key):** finds every case of an advocate by name, state and district, a hundred per search, and adds the ticked ones.
+- **Print:** a day on Legal (or A4) paper with 45 rows a page, empty ones to write in. Purpose gets the spare width; long texts shrink to 70 percent before they take a second line.
 - **Purposes:** a list in Settings to choose from in every case and court date, starting with the usual ones. Star the important ones: a day with 4 of them turns orange in the Diary, with 5 red, and the app asks before one more is added.
 - **Import from the eCourts app (free):** reads the file made by Export in the official eCourts Services app (`myCases.txt`), adds the cases, and on later imports brings their new dates. Owner only.
 - **Find on eCourts (optional, paid):** in New case, searches ecourtsindia.com by party, advocate, case no. or CNR, and fills in the names, CNR, case no., next date, purpose and details. Owner only.

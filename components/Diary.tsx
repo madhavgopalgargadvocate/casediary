@@ -1,26 +1,24 @@
 'use client';
 
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
 import { FULL, isStar, loadOf } from '@/lib/load';
-import { DateForm, NextForm } from './Forms';
+import { type Paper, PAPERS } from '@/lib/paper';
+import { DaySheet, type Entry } from './DaySheet';
+import { NextForm } from './Forms';
+import { Printout } from './Printout';
 import { courtNow, CourtPick, inCourt, Pick } from './Filters';
 import { Courts, Icon, Room } from './ui';
 
-type Entry = { c: Case; h: Hearing };
-
 /** The case's next court date after this one */
-const after = ({ c, h }: Entry) =>
+const after = (c: Case, h: Hearing) =>
   c.hearings.filter((x) => x.date > h.date).sort((a, b) => a.date.localeCompare(b.date))[0];
 
 /** The case's last court date before this one */
-const before = ({ c, h }: Entry) =>
+const before = (c: Case, h: Hearing) =>
   c.hearings.filter((x) => x.date < h.date).sort((a, b) => b.date.localeCompare(a.date))[0];
-
-/** "2026-12-29" -> "29/12" */
-const dayMonth = (h?: Hearing) => h && `${h.date.slice(8)}/${h.date.slice(5, 7)}`;
 
 /** "Tuesday, 29 December 2026" */
 const fullDate = (day: string) =>
@@ -36,7 +34,7 @@ function print(day: string) {
 
 export type DiaryFilter = { court: string; sort: string };
 
-export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, onAdd, onClose, onNext, onChanged }: {
+export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, onAdd, onClose, onNext, say }: {
   cases: Case[];
   filter: DiaryFilter;
   onFilter: (filter: DiaryFilter) => void;
@@ -47,8 +45,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   onAdd: () => void;
   onClose: (c: Case, h: Hearing) => void;
   onNext: (day: string) => void;
-  /** A coming date was changed. The new day when it moved, else null. */
-  onChanged: (moved: string | null) => void;
+  say: (text: string) => void;
 }) {
   const now = today();
   const day = picked ?? now;
@@ -58,6 +55,9 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   const [hindu, setHindu] = useState<typeof import('@/lib/panchang').hinduDate | null>(null);
   useEffect(() => { import('@/lib/panchang').then((m) => setHindu(() => m.hinduDate), () => {}); }, []);
 
+  const [paper, setPaper] = useState<Paper>('legal');
+  useEffect(() => { if (localStorage.getItem('paper') === 'a4') setPaper('a4'); }, []);
+
   const { stars } = useContext(Room);
   // Counted over all courts, also while one court is shown
   const starred = new Map<string, number>();
@@ -66,12 +66,12 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
 
   const court = courtNow(filter.court, useContext(Courts));
   const every: Entry[] = cases
-    .flatMap((c) => c.hearings.map((h) => ({ c, h })))
+    .flatMap((c) => c.hearings.map((h) => ({ c, h, next: after(c, h), last: before(c, h) })))
     .sort((a, b) => a.h.date.localeCompare(b.h.date) || a.h.id - b.h.id);
   const all = every.filter((e) => inCourt(e.h.court, court));
   const on = (d: string) => all.filter((e) => e.h.date === d);
   const todays = every.filter((e) => e.h.date === now);
-  const missed = all.filter((e) => e.h.date < now && !e.h.closed);
+  const missed = all.filter((e) => e.h.date < now && !e.h.closed && !e.next);
   const coming = all.filter((e) => e.h.date > now && !e.h.closed);
   const next = every.find((e) => e.h.date > now && !e.h.closed);
 
@@ -80,26 +80,21 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   const length = Number(addDays(shift(month, 1) + '-01', -1).slice(8));
   const dates = Array.from({ length }, (_, i) => addDays(first, i));
 
-  const row = (e: Entry, withDate: boolean) => {
-    const { c, h } = e;
-    const following = h.closed || h.date <= now ? after(e) : undefined;
+  // Only for dates still open
+  const row = ({ c, h }: Entry) => {
     return (
     <li key={h.id}>
       <button onClick={() => onOpen(c.id)}>
         <span>
           <b>{c.name}</b>
-          {withDate && <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>}
+          <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>
           <small>{[h.court, isStar(stars, h.purpose) ? `★ ${h.purpose}` : h.purpose].filter(Boolean).join(' · ')}</small>
-          {h.source === 'ecourts' && !h.closed && <small>From eCourts</small>}
-          {h.outcome && <small className="outcome">{h.outcome}</small>}
-          {following && <small className="outcome">Next: {[longDate(following.date), following.purpose].filter(Boolean).join(' · ')}</small>}
+          {h.source === 'ecourts' && <small>From eCourts</small>}
         </span>
-        {(h.closed || h.date > now) && <span className="end"><Icon name={h.closed ? 'check' : 'forward'} size={18} /></span>}
+        {h.date > now && <span className="end"><Icon name="forward" size={18} /></span>}
       </button>
-      {!h.closed && h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={`After court: ${c.name}`}>After court</button>}
-      {!h.closed && h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
-      {/* Only in the day's own list. "Coming up" stays short. */}
-      {!h.closed && h.date > now && !withDate && <DateForm key={`${h.date}|${h.court}|${h.purpose}`} of={c} item={h} send={send} onSaved={onChanged} />}
+      {h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={`After court: ${c.name}`}>After court</button>}
+      {h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
     </li>
     );
   };
@@ -112,6 +107,12 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
       : filter.sort === 'za' ? byName(b, a)
         : filter.sort === 'purpose' ? byText(a.h.purpose, b.h.purpose) || byName(a, b)
           : byText(a.h.court, b.h.court) || byName(a, b));
+  // On the screen a row stays where it is while he changes its court or purpose. The paper is always in order.
+  const order = useRef({ of: '', ids: [] as number[] });
+  const of = [day, filter.sort, court].join('|');
+  if (order.current.of !== of) order.current = { of, ids: list.map((e) => e.h.id) };
+  const place = (e: Entry) => { const i = order.current.ids.indexOf(e.h.id); return i < 0 ? 1e6 : i; };
+  const steady = [...list].sort((a, b) => place(a) - place(b));
   const samvat = hindu && list.length > 0 ? hindu(day) : null;
   return (
     <>
@@ -132,15 +133,15 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
             options={[['', 'Court A to Z'], ['az', 'Name A to Z'], ['za', 'Name Z to A'], ['purpose', 'Purpose A to Z']]} />
         </div>
       )}
-      <div className="columns">
+      <div className="diary">
       {missed.length > 0 && (
-        <section className="block">
+        <section className="block beside">
           <h2>Next date not entered</h2>
-          <ul className="rows split">{missed.map((e) => row(e, true))}</ul>
+          <ul className="rows split">{missed.map(row)}</ul>
         </section>
       )}
 
-      <section className="block">
+      <section className="block calendar">
         <div className="month-head">
           <h2>{monthName(month)} {month.slice(0, 4)}</h2>
           <span>
@@ -164,12 +165,20 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
             );
           })}
         </div>
+      </section>
 
-        <div className="heading diary-day">
-          <h2>{longDate(day)}</h2>
+      <section className="block day">
+        <div className="heading">
+          <div>
+            <h2>{fullDate(day)}</h2>
+            {samvat && <p className="words"><span lang="hi">{samvat.hindi}</span></p>}
+          </div>
           {list.length > 0 && (
             <span className="chips">
               <button className="chip" onClick={() => print(day)}><Icon name="print" size={18} />Print</button>
+              <select className="chip" aria-label="Paper size" value={paper} onChange={(e) => { setPaper(e.target.value as Paper); localStorage.setItem('paper', e.target.value); }}>
+                {Object.entries(PAPERS).map(([id, p]) => <option key={id} value={id}>{p.name} paper</option>)}
+              </select>
               <a className="chip" href={dayListLink(day, list)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Send list</a>
             </span>
           )}
@@ -178,7 +187,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
           <p className={`load ${loadOf(heavy)}`}>{heavy} important cases on this day. {heavy >= FULL ? 'The diary is full.' : 'Nearly full.'}</p>
         )}
         {list.length ? (
-          <ul className="rows split">{list.map((e) => row(e, false))}</ul>
+          <DaySheet list={steady} cases={cases} send={send} say={say} onOpen={onOpen} onClose={onClose} />
         ) : (
           <p className="nothing">
             {court ? 'No case of this court on this day.' : 'No court this day.'} <button className="when" onClick={onAdd}>{cases.length ? 'Add court date' : 'Add a case first'}</button>
@@ -187,46 +196,15 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
       </section>
 
       {coming.length > 0 && (
-        <section className="block">
+        <section className={missed.length ? 'block' : 'block beside'}>
           <h2>Coming up</h2>
-          <ul className="rows split">{coming.slice(0, 10).map((e) => row(e, true))}</ul>
+          <ul className="rows split">{coming.slice(0, 10).map(row)}</ul>
         </section>
       )}
       </div>
 
       {/* Only on paper */}
-      {list.length > 0 && (
-        <section className="printout">
-          <header>
-            <h1>{fullDate(day)}</h1>
-            {samvat && (
-              <p>
-                <b lang="hi">{samvat.hindi}</b>
-                <span>{samvat.english}</span>
-                <span>Vikram Samvat {samvat.samvat}</span>
-              </p>
-            )}
-          </header>
-          <table>
-            <thead>
-              <tr><th>Next date</th><th>Court</th><th>Party Name</th><th>Purpose</th><th>Last date</th><th>Contact no.</th></tr>
-            </thead>
-            <tbody>
-              {list.map((e) => (
-                <tr key={e.h.id}>
-                    {/* Empty until the next date is entered, to write in by hand */}
-                    <td className="short">{dayMonth(after(e))}</td>
-                    <td>{e.h.court}</td>
-                    <td><b>{e.c.name}</b>{e.c.caseNo && <> <small>{e.c.caseNo}</small></>}</td>
-                    <td className="purpose">{e.h.purpose}</td>
-                    <td className="short">{dayMonth(before(e))}</td>
-                    <td className="contact">{showMobile(e.c.mobile)}</td>
-                  </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+      {list.length > 0 && <Printout title={fullDate(day)} samvat={samvat} list={list} paper={paper} />}
     </>
   );
 }

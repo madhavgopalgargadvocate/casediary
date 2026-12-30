@@ -15,6 +15,7 @@ import { findNextDate, needsCheck, readCourtAnswer, readDetails, readFound } fro
 import { cleanCnr, cleanMobile } from '../lib/format.ts';
 import { readMyCases, sameCase } from '../lib/mycases.ts';
 import { important, loadOf, overfills } from '../lib/load.ts';
+import { layout, pages } from '../lib/paper.ts';
 import { hinduDate } from '../lib/panchang.ts';
 
 const PORT = 3199;
@@ -158,6 +159,18 @@ const exported = (cnr, a, b, more) => ({ cino: cnr, type_name: 'CS', case_no: '2
   const d = readDetails(data({ petitioners: ['MR.ARUN JAITLEY', 'B'], respondents: ['McDonald Ltd'] }), 'X', NOW);
   check('names read as they should be written', d.parties.join('|') === 'Mr.Arun Jaitley & Anr.|McDonald Ltd' && d.next === '2027-01-04' && d.details === 'Status: Pending', JSON.stringify(d));
   check('odd search answers do no harm', readDetails(null, 'X', NOW) === null && readFound(null, NOW).length === 0 && readFound({ results: [null, {}, { cnr: 'Y' }] }, NOW)[0].name === 'Names not given');
+}
+
+{
+  const mm = (t) => t.length * 2;
+  const line = (party, purpose) => ({ court: 'ADJ-1', party, purpose, contact: '94657 12345' });
+  const short = layout([line('Ramesh V/S Indira', 'Order')], mm, 'legal');
+  const long = layout([line('Ramesh V/S Indira', 'x'.repeat(45)), line('B'.repeat(30), 'Order'), line('A V/S B', 'y'.repeat(70))], mm, 'legal');
+  check('columns fill the paper exactly', [short, long].every((l) => Math.abs(l.columns.reduce((a, b) => a + b) - 200) < 0.01), JSON.stringify([short, long]));
+  check('short texts are not made smaller', Object.values(short.sizes[0]).every((s) => s === 1));
+  check('a long purpose takes width from the names, then gets smaller, never under 70 percent',
+    long.columns[3] > 75 && long.sizes[0].purpose < 1 && long.sizes[0].purpose >= 0.7 && long.sizes[1].purpose === 1 && long.sizes[2].purpose === 0.7 && long.sizes[0].party === 1 && long.sizes[1].party < 1, JSON.stringify(long));
+  check('pages always have 45 rows', [1, 45, 46, 100].map((n) => pages(Array(n).fill(1)).map((p) => p.length).join('+')).join() === '45,45,45+45,45+45+45' && pages([]).length === 0);
 }
 
 {
@@ -1207,7 +1220,7 @@ try {
     await page.goto(URL + '/?tab=diary');
     const marks = () => page.$$eval('.days i', (l) => l.reduce((a, e) => a + Number(e.innerText), 0));
     const marksAll = await marks();
-    const paperRows = () => page.$$eval('.printout tbody tr', (l) => l.map((e) => e.children[2].textContent));
+    const paperRows = () => page.$$eval('.printout tbody tr:not(.empty-row)', (l) => l.map((e) => e.children[2].textContent));
     const paperAll = await paperRows();
     await choose('Order', 'za');
     check('diary and paper Z to A', paperAll.length > 1 && (await paperRows()).join('|') === [...paperAll].sort((a, b) => b.localeCompare(a)).join('|'), (await paperRows()).join('|'));
@@ -1362,13 +1375,12 @@ try {
       await tap('Cancel', '.confirm');
       await tap('Cancel', 'dialog.sheet');
       await page.waitForFunction(() => !document.querySelector('dialog'));
-      const plainForm = '.next-form[aria-label="Court date: Full Plain"]';
-      await page.select(plainForm + ' .field:last-of-type select', 'Evidence');
-      await page.click(plainForm + ' .button');
+      const plainBox = '[aria-label="Purpose: Full Plain"]';
+      await page.select(plainBox, 'Evidence');
       check('making a case important on a full day asks too', await sees('Your diary is full'));
       await tap('Cancel', '.confirm');
-      await page.waitForFunction((q) => !document.querySelector('.confirm') && document.querySelector(q + ' .button').innerText === 'Save', {}, plainForm);
-      check('the diary keeps what was chosen', (await page.$eval(plainForm + ' .field:last-of-type select', (e) => e.value)) === 'Evidence');
+      await page.waitForFunction((q) => !document.querySelector('.confirm') && document.querySelector(q).value === 'Order', {}, plainBox);
+      check('Cancel leaves the purpose as it was', !(await page.$$eval('.toast', (l) => l.map((e) => e.innerText).join())).includes('Saved'));
       for (const name of ['Full A', 'Full B', 'Full C', 'Full Plain', 'Full D', 'Full E']) {
         await page.goto(URL);
         await tap(name, 'main');
@@ -1482,119 +1494,174 @@ try {
   check('search finds the third mobile', (await body()).includes('Sharma Property Dispute'));
   }
 
-  // Next date and purpose typed in the diary itself, and the day on paper
+  // The day as on paper, every box changed in place, and the paper itself
   {
-  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await page.goto(URL + '/?tab=diary');
-  const forms = () => page.$$eval('.next-form', (l) => l.map((f) => f.getAttribute('aria-label')));
-  const open1 = await forms();
-  const inline = async (label, day, purpose, how) => {
-    const form = await page.waitForSelector(`.next-form[aria-label="${label}"]`);
-    await form.$eval('input[type=date]', (e, day) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day); e.dispatchEvent(new Event('input', { bubbles: true })); }, day);
-    if (purpose) {
-      await (await form.$('select')).select('+');
-      const box = await form.waitForSelector('input:not([type=date])');
-      await box.type(purpose);
-    }
-    if (how === 'enter') await page.keyboard.press('Enter');
-    else await (await form.$('.button')).click();
-  };
-  await page.$eval('.next-form', (e) => e.scrollIntoView({ block: 'center' }));
-  await shot('40-inline-phone');
-  const small = [];
-  for (const width of [320, 390, 768, 1000, 1366, 1920]) {
-    await page.setViewport({ width, height: 800 });
-    small.push(await fits() && await page.$$eval('.next-form', (l) => l.every((f) => [...f.querySelectorAll('input, select, button')].every((e) => { const a = e.getBoundingClientRect(), b = f.closest('li').getBoundingClientRect(); return a.width >= 90 && a.height >= 44 && a.right <= b.right && a.left >= b.left; }))));
-  }
-  check('next date boxes fit every width', open1.length > 1 && small.every(Boolean), `${open1} ${small}`);
-  await page.setViewport({ width: 1366, height: 800 });
-  await page.$eval('.next-form', (e) => e.scrollIntoView({ block: 'center' }));
-  await shot('41-inline-laptop');
-  check('a next date already entered is shown', /Khan Partnership Matter[^]*Next: [^\n]+ · Evidence/.test(await body()));
-  await page.click('.next-form button');
-  check('next date is asked for in the list', await sees('Choose the next date.'));
-  await inline(open1[0], '2020-01-01', '', 'click');
-  check('an earlier next date is refused in the list', await sees('must be after this one'));
-  const caseOf = (label) => label.replace('Next date: ', '');
-  await inline(open1[0], until(20), 'Final hearing', 'enter');
-  check('Enter saves the next date and purpose', (await sees('· Final hearing')) && (await forms()).length === open1.length - 1);
-  check('the cursor moves on to the next case', await page.evaluate(() => document.activeElement?.closest('.next-form') !== null && document.activeElement?.type === 'date'));
-  await inline(open1[1], until(21), 'Cross examination', 'click');
-  await page.waitForFunction((n) => document.querySelectorAll('.next-form').length === n, {}, open1.length - 2);
-  check('Save button does the same', (await body()).includes('· Cross examination'));
-  await page.reload();
-  check('saved next dates stay', (await body()).includes('· Final hearing') && (await body()).includes('· Cross examination'));
-
-  await page.evaluate(() => { window.print = () => { window.printed = document.title; }; });
-  await tap('Print', 'main');
-  check('Print opens with the day as its name', (await page.evaluate(() => window.printed))?.startsWith('Case Diary '));
-  await page.emulateMediaType('print');
-  await page.setViewport({ width: 703, height: 800 }); // the width of A4 inside its margins
-  const dm = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
-  const paper = await page.evaluate(() => ({
-    heads: [...document.querySelectorAll('.printout thead tr > *')].map((e) => e.innerText.trim()), next: [...document.querySelectorAll('.printout tbody td:first-child')].map((e) => e.innerText.trim()),
-    dates: [...document.querySelectorAll('.printout tbody td:nth-child(5)')].map((e) => e.innerText.trim()), contacts: [...document.querySelectorAll('.printout .contact')].map((e) => e.innerText),
-    cut: [...document.querySelectorAll('.printout td, .printout th')].some((e) => e.scrollWidth > e.clientWidth + 1), text: document.querySelector('.printout').innerText,
-    rows: document.querySelectorAll('.printout tbody tr').length,
-    alone: ['.topbar', '.tabbar', '.hero', '.columns'].every((q) => !document.querySelector(q)?.getClientRects().length),
-    ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor }));
-  check('paper has court, case, purpose and next date', paper.heads.join() === 'Next date,Court,Party Name,Purpose,Last date,Contact no.' && paper.rows >= 2 && paper.alone && paper.next.includes(dm(until(20))) && paper.text.includes(caseOf(open1.at(-1))) , JSON.stringify(paper));
-  check('paper dates are DD/MM and contact numbers fit', [...paper.dates, ...paper.next].every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
-  const hindi = await page.$eval('.printout header p', (e) => { const a = e.getBoundingClientRect(), b = document.querySelector('.printout h1').getBoundingClientRect(); return { text: e.innerText, right: a.left >= b.right, middle: Math.abs((b.left + b.right) / 2 - innerWidth / 2) }; });
-  check('Hindu date stands to the right of the date', /(Krishna|Shukla) \w+\s+Vikram Samvat 20\d\d/.test(hindi.text) && /[\u0900-\u097f]/.test(hindi.text) && hindi.right && hindi.middle < 3, JSON.stringify(hindi));
-  const tall = await page.$$eval('.printout thead th', (l) => l.map((e) => [e.getBoundingClientRect().height, getComputedStyle(e).textAlign]));
-  check('print headings are centred on one line', tall.every(([h, a]) => h < 40 && a === 'center'), JSON.stringify(tall));
-  const sides = await page.$$eval('.printout tbody tr', (l) => l.map((r) => [...r.children].map((e) => getComputedStyle(e).textAlign).join()));
-  check('print columns are centred, only the purpose starts at the left', sides.every((s) => s === 'center,center,center,left,center,center'), JSON.stringify(sides));
-  const top = await page.$eval('.printout h1', (e) => [e.innerText, getComputedStyle(e).textAlign]);
-  check('paper is headed by the full date alone, in the centre', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(top[0]) && top[1] === 'center' && !/Case Diary|Ankur Garg/.test(paper.text), `${top} ${paper.text}`);
-  check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
-  if (process.env.SHOTS) { await page.setViewport({ width: 794, height: 560 }); await shot('42-paper'); await page.pdf({ path: process.env.SHOTS + '/diary.pdf', format: 'A4', preferCSSPageSize: true }); }
-  await page.emulateMediaType();
-
-  // The coming date itself: court, date and purpose changed in the list, and the last date on paper
-  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const phoneSize = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  await page.setViewport(phoneSize);
   const pickDay = async (day) => {
+    await page.goto(URL + '/?tab=diary');
     const label = `${Number(day.slice(8))} ${new Date(day + 'T00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' })} ${day.slice(0, 4)},`;
     for (let i = 0; i < 3; i++) {
-      const hit = await page.$$eval('.days button', (l, label) => { const b = l.find((x) => x.getAttribute('aria-label').includes(label)); b?.click(); return !!b; }, label);
-      if (hit) return;
+      if (await page.$$eval('.days button', (l, label) => { const b = l.find((x) => x.getAttribute('aria-label').includes(label)); b?.click(); return !!b; }, label)) return;
       await page.click('[aria-label="Next month"]');
     }
   };
+  const box = (what, name) => `.day-sheet :is(input, select)[aria-label="${what}: ${name}"]`;
+  const valueOf = (q) => page.$eval(q, (e) => e.value);
+  const setDate = (q, day) => page.$eval(q, (e, day) => { e.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day); e.dispatchEvent(new Event('input', { bubbles: true })); }, day);
+  const saved = async () => { const ok = await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Saved') && !document.querySelector('[aria-busy="true"]')).then(() => true, () => false); await page.waitForFunction(() => !document.querySelector('.toast')?.innerText.trim()); return ok; };
   await page.goto(URL + '/?tab=diary');
-  await pickDay(until(20));
-  const coming20 = '.next-form[aria-label="Court date: Sharma Property Dispute"]';
-  await page.waitForSelector(coming20);
-  const boxes = () => page.$$eval(coming20 + ' :is(input, select)', (l) => l.map((e) => e.value));
-  check('a coming date has its court, date and purpose in the list', (await boxes()).join('|') === `District Court, Room 4|${until(20)}|Final hearing`, (await boxes()).join('|'));
-  const fill = (n, value) => page.$$eval(coming20 + ' input', (l, n, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(l[n], value); l[n].dispatchEvent(new Event('input', { bubbles: true })); }, n, value);
-  await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
-  await shot('44-coming-phone');
-  await page.setViewport({ width: 1366, height: 800 }); // leaving phone mode loads the page again
-  await page.goto(URL + '/?tab=diary');
-  await pickDay(until(20));
-  await page.waitForSelector(coming20);
-  const fitsToo = [];
-  for (const width of [320, 390, 768, 1000, 1366, 1920]) { await page.setViewport({ width, height: 800 }); fitsToo.push(await fits()); }
-  check('coming date boxes fit every width', fitsToo.every(Boolean), fitsToo.join());
+  const open1 = await page.$$eval('.day-sheet .c-next input', (l) => l.map((e) => e.getAttribute('aria-label').replace('Next date: ', '')));
+  await page.$eval('.day-sheet', (e) => e.scrollIntoView({ block: 'start' }));
+  await page.evaluate(() => scrollBy(0, -180));
+  await shot('40-sheet-phone');
+  const small = [];
+  for (const width of [320, 390, 768, 1000, 1366, 1920]) {
+    await page.setViewport({ width, height: 800 });
+    small.push(await fits() && await page.$$eval('.day-sheet li', (l) => l.every((li) => [...li.querySelectorAll('.cell :is(input, select, button)')].every((e) => { const a = e.getBoundingClientRect(), b = li.getBoundingClientRect(); return a.width >= 80 && a.height >= 43 && a.right <= b.right + 1 && a.left >= b.left - 1; }))));
+  }
+  check('the boxes of the day fit every width', open1.length > 1 && small.every(Boolean), `${open1} ${small}`);
   await page.setViewport({ width: 1366, height: 800 });
-  await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
-  await shot('45-coming-laptop');
-  await page.select(coming20 + ' select', '+');
-  await page.waitForFunction((q) => document.querySelectorAll(q + ' input').length === 2, {}, coming20);
-  await fill(0, 'MJM');
-  await page.select(coming20 + ' select', 'Order');
-  await page.click(coming20 + ' .button');
-  check('court and purpose of a coming date are saved', await sees('MJM · Order'));
+  check('the screen has the columns of the paper', (await page.$$eval('.sheet-head span', (l) => l.map((e) => e.innerText).join())) === 'Next date,Court,Party Name,Purpose,Last date,Contact no.'
+    && await page.$eval('.day-sheet li', (li) => { const x = ['next', 'court', 'party', 'purpose', 'last', 'contact'].map((c) => li.querySelector('.c-' + c).getBoundingClientRect()); return x.every((r, i) => Math.abs(r.top - x[0].top) < 1 && (!i || r.left >= x[i - 1].right - 1)); }));
+  await page.$eval('.day-sheet', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('41-sheet-laptop');
+
+  // The next date opens a line for its purpose
+  const nextForm = (name) => `.day-sheet .next-form[aria-label="Next date: ${name}"]`;
+  await setDate(box('Next date', open1[0]), '2020-01-01');
+  await page.waitForSelector(nextForm(open1[0]) + ' .button');
+  await page.click(nextForm(open1[0]) + ' .button');
+  check('an earlier next date is refused in the list', await sees('must be after this one'));
+  await setDate(box('Next date', open1[0]), until(20));
+  await page.select(nextForm(open1[0]) + ' select', '+');
+  await (await page.waitForSelector(nextForm(open1[0]) + ' .field input')).type('Final hearing');
+  await shot('41b-next-line');
+  await page.keyboard.press('Enter');
+  check('Enter saves the next date and purpose', await sees('Next date ') && (await valueOf(box('Next date', open1[0]))) === until(20));
+  check('the cursor moves on to the next case', await page.evaluate(() => document.activeElement?.type === 'date' && !!document.activeElement.closest('.day-sheet')));
+  await setDate(box('Next date', open1[1]), until(25));
+  await page.click(nextForm(open1[1]) + ' .button');
+  await page.waitForFunction((q) => !document.querySelector(q + ' .button'), {}, nextForm(open1[1]));
+  await setDate(box('Next date', open1[1]), until(21));
+  await page.select(nextForm(open1[1]) + ' select', 'Order');
+  await page.click(nextForm(open1[1]) + ' .button');
+  await page.waitForFunction((q) => !document.querySelector(q + ' .button'), {}, nextForm(open1[1]));
+  await page.reload();
+  check('a next date can be changed and stays', (await valueOf(box('Next date', open1[0]))) === until(20) && (await valueOf(box('Next date', open1[1]))) === until(21));
+  await pickDay(until(25));
+  check('the changed next date left its first day', !(await page.$(box('Court', open1[1]))));
+  await pickDay(until(21));
+  await page.waitForSelector(box('Purpose', open1[1]));
+  check('it stands on the new day with its purpose', (await valueOf(box('Purpose', open1[1]))) === 'Order');
+
+  // A coming day: court and purpose save on choice, the contact number on Enter
+  const S1 = 'Sharma Property Dispute';
+  await pickDay(until(20));
+  await page.waitForSelector(box('Court', S1));
+  check('a coming case shows what is known', (await valueOf(box('Court', S1))) === 'District Court, Room 4' && (await valueOf(box('Purpose', S1))) === 'Final hearing' && (await valueOf(box('Contact no.', S1))) === '94657 12345'
+    && (await page.$eval('.day-sheet .c-last', (e) => e.innerText)).includes(`${until(0).slice(8)}/${until(0).slice(5, 7)}`));
+  await page.select(box('Court', S1), '+');
+  await (await page.waitForSelector(`.day-sheet input[aria-label="Court: ${S1}"]`)).type('MJM');
+  await page.keyboard.press('Enter');
+  check('a new court typed in the table is saved', await saved());
+  await page.select(box('Purpose', S1), 'Order');
+  await page.select(box('Court', S1), 'Commercial Court');
+  await saved();
+  await page.reload();
+  await pickDay(until(20));
+  await page.waitForSelector(box('Court', S1));
+  check('two quick changes in one row are both kept', (await valueOf(box('Court', S1))) === 'Commercial Court' && (await valueOf(box('Purpose', S1))) === 'Order');
+  await page.select(box('Court', S1), 'MJM');
+  await saved();
+  const contact = async (text) => { await page.$eval(box('Contact no.', S1), (e) => { e.focus(); e.select(); }); await page.keyboard.type(text); await page.keyboard.press('Enter'); };
+  await contact('123');
+  check('a wrong number is refused and kept to correct', await sees('It needs 10 digits') && (await valueOf(box('Contact no.', S1))) === '123');
+  await contact('9465712399');
+  check('a contact number is saved in the table', await saved() && (await valueOf(box('Contact no.', S1))) === '94657 12399');
+  await contact('9465712345');
+  await saved();
   const last = await page.$$eval('.printout tbody tr', (l) => l.map((e) => [...e.children].map((d) => d.textContent)).find((x) => x[2].startsWith('Sharma')));
-  check('paper shows the last date of hearing, and leaves the next one empty', last[0] === '' && last[1] === 'MJM' && last[4] === dm(until(0)), last.join('|'));
-  await fill(0, until(22)); // the court is a list again
-  await page.click(coming20 + ' .button');
+  check('paper follows the table', last.join('|') === `|MJM|${last[2]}|Order|${until(0).slice(8)}/${until(0).slice(5, 7)}|94657 12345`, last.join('|'));
+  await page.click(`[aria-label="Change date: ${S1}"]`);
+  const moveForm = `.next-form[aria-label="Court date: ${S1}"]`;
+  await page.waitForSelector(moveForm);
+  await setDate(moveForm + ' input', until(22));
+  await page.click(moveForm + ' .button');
   check('a coming date can be moved', await sees('Moved to '));
   await pickDay(until(22));
-  await page.waitForSelector(coming20);
-  check('it stands on its new day', (await boxes()).join('|') === `MJM|${until(22)}|Order`, (await boxes()).join('|'));
+  await page.waitForSelector(box('Court', S1));
+  check('it stands on its new day', (await valueOf(box('Court', S1))) === 'MJM' && (await valueOf(box('Purpose', S1))) === 'Order');
+  await setDate(box('Next date', S1), until(40));
+  await page.click(nextForm(S1) + ' .button');
+  await page.waitForFunction((q) => !document.querySelector(q + ' .button'), {}, nextForm(S1));
+  check('a coming case can already get its next date', (await valueOf(box('Next date', S1))) === until(40) && !!(await page.$(`[aria-label="Change date: ${S1}"]`)));
+
+  // Paper
+  await page.goto(URL + '/?tab=diary');
+  await page.waitForSelector('.printout header p');
+  await page.evaluate(() => { window.print = () => { window.printed = document.title; }; });
+  await tap('Print', 'main');
+  check('Print opens with the day as its name', (await page.evaluate(() => window.printed))?.startsWith('Case Diary '));
+  const dm = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
+  const onPaper = async () => {
+    await page.emulateMediaType('print');
+    await page.setViewport({ width: 816, height: 1344 }); // Legal
+    const paper = await page.evaluate(() => {
+      const mm = (n) => n * 25.4 / 96, r = (e) => e.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('.printout tbody tr')], h1 = r(document.querySelector('.paper h1')), p = r(document.querySelector('.paper header p'));
+      return {
+        heads: [...document.querySelectorAll('.printout thead tr > *')].slice(0, 6).map((e) => [e.innerText.trim(), getComputedStyle(e).textAlign, e.scrollWidth <= e.clientWidth + 1].join(' ')).join(),
+        rows: rows.length, filled: rows.filter((e) => !e.matches('.empty-row')).length,
+        dates: rows.flatMap((e) => [e.children[0].innerText, e.children[4].innerText]), contacts: rows.map((e) => e.children[5].innerText),
+        sides: [...new Set(rows.filter((e) => !e.matches('.empty-row')).map((e) => [...e.children].map((d) => getComputedStyle(d).textAlign).join()))].join('|'),
+        cut: rows.some((e) => [...e.children].some((d) => d.scrollWidth > d.clientWidth + 1)), tallest: mm(Math.max(...rows.map((e) => r(e).height))),
+        height: mm(r(document.querySelector('.paper')).height), text: document.querySelector('.printout').innerText,
+        title: document.querySelector('.paper h1').innerText, hindi: document.querySelector('.paper header p').innerText,
+        middle: Math.abs((h1.left + h1.right) / 2 - innerWidth / 2), right: p.left >= h1.right && p.right <= innerWidth, top: mm(Math.max(h1.bottom, p.bottom)),
+        alone: ['.topbar', '.tabbar', '.hero', '.diary'].every((q) => !document.querySelector(q)?.getClientRects().length),
+        ink: getComputedStyle(document.querySelector('.printout td')).color, page: getComputedStyle(document.body).backgroundColor,
+      };
+    });
+    const pdf = Buffer.from(await page.pdf({ preferCSSPageSize: true, displayHeaderFooter: false }));
+    const boxes = [...new Set(pdf.toString('latin1').match(/\/MediaBox\s*\[[^\]]+\]/g))].join();
+    paper.pages = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
+    paper.boxes = boxes;
+    await page.emulateMediaType();
+    await page.setViewport({ width: 1366, height: 800 });
+    return [paper, pdf];
+  };
+  const [paper, pdf] = await onPaper();
+  if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/diary.pdf', pdf);
+  check('paper has the six headings, each centred on one line', paper.heads === ['Next date', 'Court', 'Party Name', 'Purpose', 'Last date', 'Contact no.'].map((h) => h + ' center true').join(), paper.heads);
+  check('paper has 45 rows on one Legal page, empty after the cases', paper.rows === 45 && paper.filled >= 2 && paper.filled < 10 && paper.pages === 1 && /612 1008/.test(paper.boxes) && paper.height < 345 && paper.alone, JSON.stringify([paper.rows, paper.filled, paper.pages, paper.boxes, paper.height, paper.alone]));
+  check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.includes(dm(until(22))) && paper.dates.includes(dm(until(21))) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
+  check('date and Hindu date stand in one line at the top edge', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(paper.title) && /(Krishna|Shukla) \w+, Vikram Samvat 20\d\d/.test(paper.hindi) && /[\u0900-\u097f]/.test(paper.hindi) && paper.middle < 3 && paper.right && paper.top < 15 && !/Case Diary|Ankur Garg/.test(paper.text), JSON.stringify([paper.title, paper.hindi, paper.middle, paper.right, paper.top]));
+  check('print columns are centred, only the purpose starts at the left', paper.sides === 'center,center,center,left,center,center', paper.sides);
+  check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
+
+  // A long purpose, and A4
+  const longer = 'Arguments on the application under Order 39 Rules 1 and 2 CPC and reply of the defendant to it, with documents';
+  const S2 = open1.find((n) => n !== S1);
+  const was = await valueOf(box('Purpose', S2));
+  await page.select(box('Purpose', S2), '+');
+  await (await page.waitForSelector(`.day-sheet input[aria-label="Purpose: ${S2}"]`)).type(longer);
+  await page.keyboard.press('Enter');
+  await saved();
+  const [wide, widePdf] = await onPaper();
+  if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/diary-long.pdf', widePdf);
+  check('a long purpose is smaller, on two lines at most, and the page stays one', wide.text.includes(longer) && wide.tallest < 7.6 && !wide.cut && wide.pages === 1, JSON.stringify([wide.tallest, wide.cut, wide.pages]));
+  await page.select('[aria-label="Paper size"]', 'a4');
+  await page.reload();
+  await page.waitForSelector('.printout header p');
+  await page.waitForFunction(() => document.querySelector('[aria-label="Paper size"]').value === 'a4');
+  const [a4, a4Pdf] = await onPaper();
+  if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/diary-a4.pdf', a4Pdf);
+  check('45 rows fit one A4 page too, and the size is remembered', a4.rows === 45 && a4.pages === 1 && /59[45]\S* 84[12]/.test(a4.boxes) && a4.height < 293, JSON.stringify([a4.pages, a4.boxes, a4.height]));
+  await page.select('[aria-label="Paper size"]', 'legal');
+  await page.select(box('Purpose', S2), was);
+  await saved();
+  await page.setViewport(phoneSize);
   }
 
   // Lock, then guess

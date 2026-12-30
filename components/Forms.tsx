@@ -109,7 +109,7 @@ function ListField({ label, value, options, add, hint, starred = [], onChange }:
 type ListProps = { label: string; value: string; hint?: React.ReactNode; onChange: (value: string) => void };
 
 const CourtField = (p: ListProps) => <ListField {...p} options={useContext(Courts)} add="Add a new court…" />;
-const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} starred={useContext(Room).stars} add="Add a new purpose…" />;
+export const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} starred={useContext(Room).stars} add="Add a new purpose…" />;
 
 /** One purpose of the list in Settings */
 export function PurposeSheet({ purpose, used, send, onClose, onDelete, onSaved }: Common & {
@@ -408,42 +408,6 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
       <PurposeField label="Purpose" value={purpose} onChange={setPurpose} />
       <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       {(error || next) && <p role="alert">{error ? <span className="warn">{error}</span> : <DayHint day={next} cases={cases} />}</p>}
-    </form>
-  );
-}
-
-/** Court, date and purpose of a coming date, changed right in the diary list. */
-export function DateForm({ of, item, send, onSaved }: Pick<Common, 'send'> & { of: Case; item: Hearing; onSaved: (moved: string | null) => void }) {
-  const [key] = useState(newKey);
-  const [court, setCourt] = useState(item.court);
-  const [date, setDate] = useState(item.date);
-  const [purpose, setPurpose] = useState(item.purpose);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const { ask } = useContext(Room);
-  const changed = court !== item.court || date !== item.date || purpose !== item.purpose;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    if (!date) return setError('Choose the date of hearing.');
-    setBusy(true);
-    if (!(await ask(date, purpose, item))) return setBusy(false);
-    const problem = await send(() => saveHearing({ id: item.id, key, caseId: of.id, date, court, purpose, outcome: '' }),
-      () => onSaved(date === item.date ? null : date));
-    setBusy(false);
-    if (problem) setError(problem);
-  }
-
-  return (
-    <form className="next-form" data-typed={changed ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={`Court date: ${of.name}`}>
-      <CourtField label="Court" value={court} onChange={setCourt} />
-      <Field label="Date of hearing">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </Field>
-      <PurposeField label="Purpose" value={purpose} onChange={setPurpose} />
-      <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-      {error && <p role="alert"><span className="warn">{error}</span></p>}
     </form>
   );
 }

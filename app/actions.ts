@@ -342,6 +342,19 @@ export async function saveHearing(input: HearingInput) {
 type CloseInput = { id: number; key: string; outcome: string; next: string | null; purpose: string };
 
 /** Writes what happened and enters the next date, both or neither. */
+/** The number on paper and for messages, changed right in the diary */
+export async function saveMobile(caseId: number, typed: string) {
+  return run(async () => {
+    const mobile = cleanMobile(text(typed, 30));
+    if (mobile === null) throw new Invalid('Check the mobile number. It needs 10 digits.');
+    const [old] = await query('select client_mobile2 as b, client_mobile3 as c from cases where id=$1 and deleted_at is null', [whole(caseId)]);
+    if (!old) throw new Invalid('That entry no longer exists.');
+    // As in the case form: no gaps and no repeats
+    const [first = '', second = '', third = ''] = [...new Set([mobile, old.b, old.c].filter(Boolean))];
+    found(await query('update cases set client_mobile=$1, client_mobile2=$2, client_mobile3=$3 where id=$4 and deleted_at is null returning id', [first, second, third, caseId]));
+  }, 'staff');
+}
+
 export async function closeHearing(input: CloseInput) {
   return run(async () =>
     found(
