@@ -519,6 +519,13 @@ export async function setAutoCheck(on: boolean): Promise<Done> {
   return { ok: true };
 }
 
+/** Shows or hides the serial numbers of the cases. */
+export async function setShowSerial(on: boolean): Promise<Done> {
+  if (!(await isOwner())) redirect('/login');
+  await query('update settings set show_serial=$1 where id=1', [on === true]);
+  return { ok: true };
+}
+
 type Subscription = { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
 
 /** Turns on the evening alert for this phone. */

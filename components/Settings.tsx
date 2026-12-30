@@ -2,7 +2,7 @@
 
 import { tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
-import { endOtherSessions, logout, saveLook, setAutoCheck, setDeleted, settingsInfo, staffAccess } from '@/app/actions';
+import { endOtherSessions, logout, saveLook, setAutoCheck, setDeleted, setShowSerial, settingsInfo, staffAccess } from '@/app/actions';
 import { fileSize, niceDate, rupees } from '@/lib/format';
 import { FULL, NEARLY } from '@/lib/load';
 import type { Case, Deleted, Result } from '@/lib/types';
@@ -66,9 +66,11 @@ function Look({ lang, theme, say }: { lang: Lang; theme: Theme; say: (text: stri
   );
 }
 
-export function Settings({ lang, theme, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
   lang: Lang;
   theme: Theme;
+  showSerial: boolean;
+  onShowSerial: (on: boolean) => void;
   cases: Case[];
   /** Opens one court of the list, or a new one */
   onCourt: (court: string | null) => void;
@@ -111,6 +113,16 @@ export function Settings({ lang, theme, cases, onCourt, onPurpose, onStar, staff
       await setAutoCheck(!autoCheck);
       onAutoCheck(!autoCheck);
       say(autoCheck ? tr('Automatic court dates are off') : tr('Automatic court dates are on'));
+    } catch {
+      say(tr('Not saved. Check the internet connection.'));
+    }
+  }
+
+  async function switchSerial() {
+    try {
+      await setShowSerial(!showSerial);
+      onShowSerial(!showSerial);
+      say(showSerial ? tr('Serial numbers are hidden') : tr('Serial numbers are shown'));
     } catch {
       say(tr('Not saved. Check the internet connection.'));
     }
@@ -202,6 +214,19 @@ export function Settings({ lang, theme, cases, onCourt, onPurpose, onStar, staff
       </section>
 
       <Look lang={lang} theme={theme} say={say} />
+
+      <section className="block">
+        <h2>{tr('Serial numbers')}</h2>
+        <ul className="rows split">
+          <li>
+            <div className="info">
+              <b>{showSerial ? tr('Serial numbers are shown') : tr('Serial numbers are hidden')}</b>
+              <small>{tr('The number beside each case. Staff never see it.')}</small>
+            </div>
+            <button className="chip" id="serial-switch" onClick={switchSerial}>{showSerial ? tr('Hide') : tr('Show')}</button>
+          </li>
+        </ul>
+      </section>
 
       <section className="block">
         <div className="heading">

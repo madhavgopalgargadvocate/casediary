@@ -2,7 +2,7 @@
 
 import { setLang, tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, starPurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
 import type { Case, CaseFile, Hearing, Kind, Payment, Result, Role } from '@/lib/types';
@@ -58,13 +58,16 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
   initialCourts: string[];
   initialPurposes: string[];
   initialStars: string[];
-  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null };
+  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean };
   alertKey: string;
   /** Changes with every update of the app */
   version: string;
 }) {
   setLang(lang);
-  const [cases, setCases] = useState(initial);
+  const [allCases, setCases] = useState(initial);
+  const [showSerial, setShowSerial] = useState(profile.showSerial);
+  // Without its number a case looks as it does for staff, on every screen and in the search
+  const cases = useMemo(() => (showSerial ? allCases : allCases.map((c) => ({ ...c, no: 0 }))), [allCases, showSerial]);
   const [courts, setCourts] = useState(initialCourts);
   const [purposes, setPurposes] = useState(initialPurposes);
   const [stars, setStars] = useState(initialStars);
@@ -348,7 +351,7 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
           <Rulings doc={reading} at={params.has('at') ? Number(params.get('at')) : null} changed={rulingsChanged} say={say} onRead={read} onAsk={setAsk} onAsked={() => setAsk(null)}
             onDelete={(file) => setAsk({ title: tr('Delete {0}?', file.name), text: tr('You can bring it back from Settings.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
         ) : tab === 'settings' ? (
-          <Settings lang={lang} theme={theme} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings lang={lang} theme={theme} showSerial={showSerial} onShowSerial={setShowSerial} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>

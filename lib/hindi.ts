@@ -217,7 +217,7 @@ Enter the case name and date.⇒केस का नाम और तारी�
 Enter the name. The amount and payments can be added later.⇒नाम भरें। रकम और भुगतान बाद में भर सकते हैं।
 New case⇒नया केस
 Bring in all your cases⇒अपने सारे केस लाएं
-Search name, mobile, case no.⇒नाम, मोबाइल, केस नं. खोजें
+Name, mobile, case no.⇒नाम, मोबाइल, केस नं. खोजें
 Search cases⇒केस खोजें
 Filters, {0} on⇒फ़िल्टर, {0} चालू
 Filters⇒फ़िल्टर
@@ -246,6 +246,12 @@ To⇒तक
 {0} of {1} cases⇒{1} में से {0} केस
 Clear filters⇒फ़िल्टर हटाएं
 Serial no.⇒क्रम सं.
+Serial numbers⇒क्रम संख्या
+Serial numbers are shown⇒क्रम संख्या दिख रही है
+Serial numbers are hidden⇒क्रम संख्या छिपी है
+The number beside each case. Staff never see it.⇒हर केस के आगे का नंबर। स्टाफ को यह कभी नहीं दिखता।
+Show⇒दिखाएं
+Hide⇒छिपाएं
 Next {0}⇒अगली {0}
 Promised payment {0}⇒वादे का भुगतान {0}
 Promised {0}⇒वादा {0}

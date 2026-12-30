@@ -286,6 +286,29 @@ try {
   await shot('3-new-case');
   await page.$eval('dialog form', (f) => { f.requestSubmit(); f.requestSubmit(); });
   check('case saved and opened', (await sees('Case saved')) && (await sees('No payment yet.')));
+  {
+    check('serial numbers are hidden at first', !/No\. \d+ ·/.test(await body()));
+    await page.goto(URL);
+    check('and in the list', await sees('Test & Sons') && !(await page.$('.ledger .serial')));
+    await shot('3-no-serial');
+    await page.goto(URL + '/?tab=settings');
+    const press = async () => (await page.waitForSelector('#serial-switch')).evaluate((e) => e.click());
+    await press();
+    check('Settings turns them on', await sees('Serial numbers are shown'));
+    await page.goto(URL);
+    check('the list has them after opening again', await page.waitForSelector('.ledger .serial').then(() => true, () => false));
+    await page.goto(URL + '/?tab=settings');
+    await press();
+    await sees('Serial numbers are hidden');
+    await tap('Cases', 'nav');
+    check('and off again at once', !(await page.$('.ledger .serial')));
+    await tap('Settings', 'nav');
+    await press();
+    await sees('Serial numbers are shown');
+    await page.goto(URL);
+    await tap('Test & Sons', '.ledger');
+    await sees('No payment yet.');
+  }
   check('serial number is next', (await body()).includes('No. 8 ·'));
 
   // Payments

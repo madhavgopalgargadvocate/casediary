@@ -67,7 +67,7 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
     <>
       <div className="search">
         <Icon name="search" size={20} />
-        <Mic><input type="search" placeholder={tr('Search name, mobile, case no.')} aria-label={tr('Search cases')} value={search}
+        <Mic><input type="search" placeholder={tr('Name, mobile, case no.')} aria-label={tr('Search cases')} value={search}
           onChange={(e) => setSearch(e.target.value)} enterKeyHint="search" autoComplete="off" /></Mic>
         {/* A phone opens the filters with this. A laptop always shows them. */}
         <button className={on || f.sort ? 'filter on' : 'filter'} onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters}
