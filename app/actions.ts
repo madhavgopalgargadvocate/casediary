@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { casesFor, getCases, getCourts, getDeleted } from '@/lib/data';
+import { casesFor, getCases, getCourts, getDeleted, getPurposes } from '@/lib/data';
 import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
@@ -47,8 +47,8 @@ async function run(change?: () => Promise<number | void>, allow: Role = 'owner')
   if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    const [cases, courts] = await Promise.all([casesFor(role), getCourts()]);
-    return { ok: true, cases, courts, id };
+    const [cases, courts, purposes] = await Promise.all([casesFor(role), getCourts(), getPurposes()]);
+    return { ok: true, cases, courts, purposes, id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     console.error(error);
@@ -71,6 +71,36 @@ async function courtName(v: unknown) {
   if (!name) return '';
   await query('insert into courts (name) values ($1) on conflict do nothing', [name]);
   return (await query('select name from courts where lower(name)=lower($1)', [name]))[0].name as string;
+}
+
+/** The purpose as it is written in the list. A new one is added, but not one that was there before or came from eCourts. */
+async function purposeName(v: unknown, before = '') {
+  const name = text(v, 200).replace(/\s+/g, ' ');
+  if (!name || name === before) return name;
+  await query('insert into purposes (name) values ($1) on conflict do nothing', [name]);
+  return (await query('select name from purposes where lower(name)=lower($1)', [name]))[0].name as string;
+}
+
+/** Adds a purpose to the list, or renames one everywhere it is used. */
+export async function savePurpose(old: string | null, name: string) {
+  return run(async () => {
+    const to = text(name, 200).replace(/\s+/g, ' ');
+    if (!to) throw new Invalid('Enter the purpose.');
+    if (old === null) return void (await purposeName(to));
+    const from = text(old, 200);
+    if (from.toLowerCase() !== to.toLowerCase() && (await getPurposes()).some((p) => p.toLowerCase() === to.toLowerCase()))
+      throw new Invalid('This purpose is already in the list.');
+    await query(
+      `with listed as (update purposes set name=$2 where lower(name)=lower($1) returning id)
+       update hearings set purpose=$2 where lower(purpose)=lower($1) and exists (select 1 from listed)`,
+      [from, to],
+    );
+  });
+}
+
+/** Takes a purpose off the list. Court dates that have it keep it. */
+export async function removePurpose(name: string) {
+  return run(async () => void (await query('delete from purposes where lower(name)=lower($1)', [text(name, 200)])));
 }
 
 /** Adds a court to the list, or renames one everywhere it is used. */
@@ -103,8 +133,12 @@ export async function removeCourt(name: string) {
 
 type CaseInput = { id?: number; key: string; name: string; date: string; /** Null when it is not known yet */ total: number | null;
   description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string; court: string;
-  /** For a new case filled in from eCourts: its date is a court date, even when that is today */
-  listed?: boolean; purpose?: string };
+  /** For a new case with a purpose or filled in from eCourts: its date is a court date, even when that is today */
+  listed?: boolean; purpose?: string;
+  /** The purpose came from eCourts and was not changed, so it stays off his own list */
+  given?: boolean;
+  /** For a saved case: the court date that gets the purpose. Missing when the purpose was not changed. */
+  purposeDay?: string };
 
 export async function saveCase(input: CaseInput) {
   return run(async () => {
@@ -170,6 +204,22 @@ export async function saveCase(input: CaseInput) {
            where case_id=$2 and not closed and deleted_at is null and hearing_date >= $3::date and court in ('', $4)`,
           [court, id, now, before],
         );
+      if (input.purposeDay !== undefined) {
+        const day = date(input.purposeDay);
+        const purpose = await purposeName(input.purpose);
+        const there = await query(
+          `update hearings set purpose=$1, updated_at=now()
+           where case_id=$2 and hearing_date=$3::date and not closed and deleted_at is null returning id`,
+          [purpose, id, day],
+        );
+        // A purpose for a day without an entry puts that day in the Diary.
+        if (!there.length && purpose && day >= now)
+          await query(
+            `insert into hearings (client_key, case_id, hearing_date, court, source, purpose)
+             select gen_random_uuid(), id, $2::date, court, 'case', $3::text from cases where id=$1`,
+            [id, day, purpose],
+          );
+      }
       return id;
     }
     // The key makes a retry on a weak signal return the same case, not a second one.
@@ -188,7 +238,8 @@ export async function saveCase(input: CaseInput) {
            on conflict (client_key) do nothing
          )
          select id from made`,
-        [...values, k, input.listed === true ? addDays(now, -1) : now, mobile2, mobile3, court, text(input.purpose, 200)],
+        [...values, k, input.listed === true ? addDays(now, -1) : now, mobile2, mobile3, court,
+          await purposeName(input.purpose, input.given === true ? text(input.purpose, 200).replace(/\s+/g, ' ') : '')],
       ),
     );
   }, 'staff');
@@ -250,7 +301,8 @@ type HearingInput = {
 export async function saveHearing(input: HearingInput) {
   return run(async () => {
     const court = await courtName(input.court);
-    const values = [date(input.date), court, text(input.purpose, 200)];
+    const old = input.id === undefined ? [] : await query('select purpose from hearings where id=$1', [whole(input.id)]);
+    const values = [date(input.date), court, await purposeName(input.purpose, old[0]?.purpose)];
     const id = input.id !== undefined
       ? found(
         await query(
@@ -303,7 +355,7 @@ export async function closeHearing(input: CloseInput) {
            on conflict (client_key) do nothing
          )
          select id from done`,
-        [text(input.outcome, 2000), whole(input.id), dateOrNone(input.next), text(input.purpose, 200), key(input.key)],
+        [text(input.outcome, 2000), whole(input.id), dateOrNone(input.next), await purposeName(input.purpose), key(input.key)],
       ),
     ),
     'staff',

@@ -5,7 +5,7 @@ import { endOtherSessions, logout, setAutoCheck, setDeleted, settingsInfo, staff
 import { fileSize } from '@/lib/format';
 import type { Case, Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
-import { Courts, Icon, Staff } from './ui';
+import { Courts, Purposes, Icon, Staff } from './ui';
 
 export { keepAlerts };
 
@@ -13,10 +13,15 @@ export { keepAlerts };
 export const usedBy = (cases: Case[], court: string) =>
   cases.filter((c) => [c, ...c.hearings].some((x) => x.court.toLowerCase() === court.toLowerCase())).length;
 
-export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+/** How many court dates have this purpose */
+export const datesFor = (cases: Case[], purpose: string) =>
+  cases.flatMap((c) => c.hearings).filter((h) => h.purpose.toLowerCase() === purpose.toLowerCase()).length;
+
+export function Settings({ cases, onCourt, onPurpose, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
   cases: Case[];
   /** Opens one court of the list, or a new one */
   onCourt: (court: string | null) => void;
+  onPurpose: (purpose: string | null) => void;
   /** Null until there is a staff PIN */
   staffOn: boolean | null;
   onStaffOn: (on: boolean) => void;
@@ -34,6 +39,7 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
 }) {
   const staff = useContext(Staff);
   const courts = useContext(Courts);
+  const purposes = useContext(Purposes);
   const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
   const deleted = info?.deleted;
@@ -155,6 +161,23 @@ export function Settings({ cases, onCourt, staffOn, onStaffOn, owner, upi, autoC
           </ul>
         ) : (
           <p className="soft">Add your courts once. Then choose one from the list in every case and court date.</p>
+        )}
+      </section>
+
+      <section className="block">
+        <div className="heading">
+          <h2>Purposes</h2>
+          <button className="chip" onClick={() => onPurpose(null)}><Icon name="plus" size={18} />Add purpose</button>
+        </div>
+        {purposes.length ? (
+          <ul className="rows">
+            {purposes.map((p) => {
+              const n = datesFor(cases, p);
+              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{p}</b>{n > 0 && <small>{n} court {n === 1 ? 'date' : 'dates'}</small>}</span><Icon name="edit" size={18} /></button></li>;
+            })}
+          </ul>
+        ) : (
+          <p className="soft">Add your usual purposes once. Then choose one from the list in every case and court date.</p>
         )}
       </section>
 

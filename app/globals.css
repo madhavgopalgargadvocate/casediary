@@ -198,7 +198,7 @@ select {
 .next-form { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 2px 0 14px 16px; }
 .next-form .field { flex: 1 1 136px; }
 .next-form .field label { gap: 3px; }
-.next-form .field input { min-height: 48px; padding: 10px 12px; background: var(--page); }
+.next-form .field :is(input, select) { min-height: 48px; padding: 10px 12px; background: var(--page); }
 .rows .next-form .button { background: #8a1a33; color: #fff; flex: 1 1 96px; width: auto; min-height: 48px; padding: 0 16px; justify-content: center; }
 .next-form p { flex: 1 0 100%; }
 .printout { display: none; }

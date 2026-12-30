@@ -85,6 +85,11 @@ export async function getCourts(): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
+/** The purposes from Settings, A to Z. Others may be in use, such as those from eCourts. */
+export async function getPurposes(): Promise<string[]> {
+  return (await query('select name from purposes order by lower(name)')).map((r) => r.name);
+}
+
 /** What this login may see. For staff the money, the description and the serial number are taken out here, so they never reach the phone. */
 export async function casesFor(role: Role): Promise<Case[]> {
   const cases = await getCases();

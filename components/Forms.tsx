@@ -1,13 +1,13 @@
 'use client';
 
 import { useContext, useEffect, useState } from 'react';
-import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
+import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, savePurpose, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
 import { findNextDate } from '@/lib/ecourts';
 import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
 import { receiptLink } from '@/lib/share';
 import type { Case, CaseFile, Done, Hearing, Payment, Result } from '@/lib/types';
 import { Finder, type Filled } from './Finder';
-import { AmountField, Courts, Field, Icon, Sheet, Staff } from './ui';
+import { AmountField, Courts, Field, Icon, Purposes, Sheet, Staff } from './ui';
 
 /** A random UUID. crypto.randomUUID is missing on plain http, such as a preview over Wi-Fi. */
 export function newKey() {
@@ -66,33 +66,64 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
   );
 }
 
-const NEW_COURT = '+';
+const ADD = '+';
 
-/** A court from the list, or a new one typed in, which then joins the list */
-function CourtField({ label, value, onChange }: { label: string; value: string; onChange: (court: string) => void }) {
-  const courts = useContext(Courts);
+/** One of a list, or a new one typed in, which then joins the list */
+function ListField({ label, value, options, add, hint, onChange }: {
+  label: string;
+  value: string;
+  options: string[];
+  /** The last choice, for typing a new one */
+  add: string;
+  hint?: React.ReactNode;
+  onChange: (value: string) => void;
+}) {
   const [typed, setTyped] = useState(false);
-  if (typed || !courts.length)
+  if (typed || !options.length)
     return (
-      <Field label={label} hint={courts.length > 0 && (
+      <Field label={label} hint={options.length > 0 && (
         <button type="button" className="when" onClick={() => { setTyped(false); onChange(''); }}>Choose from the list</button>
       )}>
         <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} autoFocus={typed} autoComplete="off" enterKeyHint="done" />
       </Field>
     );
   return (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <select value={value} onChange={(e) => {
-        const add = e.target.value === NEW_COURT;
-        setTyped(add);
-        onChange(add ? '' : e.target.value);
+        const other = e.target.value === ADD;
+        setTyped(other);
+        onChange(other ? '' : e.target.value);
       }}>
         <option value="">Not chosen</option>
-        {value && !courts.includes(value) && <option value={value}>{value}</option>}
-        {courts.map((c) => <option key={c} value={c}>{c}</option>)}
-        <option value={NEW_COURT}>Add a new court…</option>
+        {value && !options.includes(value) && <option value={value}>{value}</option>}
+        {options.map((c) => <option key={c} value={c}>{c}</option>)}
+        <option value={ADD}>{add}</option>
       </select>
     </Field>
+  );
+}
+
+type ListProps = { label: string; value: string; hint?: React.ReactNode; onChange: (value: string) => void };
+
+const CourtField = (p: ListProps) => <ListField {...p} options={useContext(Courts)} add="Add a new court…" />;
+const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} add="Add a new purpose…" />;
+
+/** One purpose of the list in Settings */
+export function PurposeSheet({ purpose, used, send, onClose, onDelete, onSaved }: Common & {
+  /** Null for a new one */
+  purpose: string | null;
+  used: number;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(purpose ?? '');
+  return (
+    <Sheet title={purpose === null ? 'New purpose' : 'Edit purpose'} onClose={onClose}
+      onSave={async () => (name.trim() ? send(() => savePurpose(purpose, name), onSaved) : 'Enter the purpose.')}>
+      <Field label="Purpose name" hint={used > 0 && `Used by ${used} court ${used === 1 ? 'date' : 'dates'}. A new name changes there too.`}>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoFocus autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
+      </Field>
+      {purpose !== null && <DeleteButton onClick={onDelete}>Remove from the list</DeleteButton>}
+    </Sheet>
   );
 }
 
@@ -144,7 +175,9 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
   const [mobile3, setMobile3] = useState(item ? showMobile(item.mobile3) : '');
   const [caseNo, setCaseNo] = useState(item?.caseNo ?? '');
   const [cnr, setCnr] = useState(item?.cnr ?? '');
-  const [purpose, setPurpose] = useState('');
+  // The coming court date of a saved case, whose purpose can be set here too
+  const [coming] = useState(() => item?.hearings.filter((h) => !h.closed && h.date >= today()).sort((a, b) => a.date.localeCompare(b.date))[0]);
+  const [purpose, setPurpose] = useState(coming?.purpose ?? '');
   const [filled, setFilled] = useState<Filled | null>(null);
   const [showMore, setShowMore] = useState(more || !!(item?.clientName || item?.mobile || item?.caseNo || item?.cnr));
 
@@ -167,7 +200,10 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
     setFilled(f);
     setShowMore(true);
   }
-  const listed = !item && !!filled?.next && date === filled.next;
+  const fromCourt = !item && !!filled?.next && date === filled.next;
+  const listed = !item && date >= today() && (fromCourt || !!purpose.trim());
+  /** The court date the purpose belongs to. None for a day that has passed. */
+  const purposeDay = item && date === item.date && coming ? coming.date : date >= today() ? date : coming?.date;
 
   async function save() {
     const [a, b] = [first.trim(), second.trim()];
@@ -177,7 +213,10 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return 'Check the total amount, or leave it empty.';
     if (!date) return 'Choose a date.';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court, listed, purpose: listed ? purpose : '' }), onSaved);
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court,
+      ...(item
+        ? purposeDay && purpose.trim() !== (coming?.purpose ?? '') && { purpose, purposeDay }
+        : { listed, purpose: listed ? purpose : '', given: fromCourt && purpose === filled?.purpose }) }), onSaved);
   }
 
   return (
@@ -200,14 +239,11 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
         </Field>
       </div>
       {!staff && <AmountField label="Total amount (optional)" value={total} onChange={setTotal} autoFocus={!!item && !item.total && !more} />}
-      <Field label="Date" hint={listed ? 'Next date from eCourts. It goes in the Diary.' : date > today() && date !== item?.date ? 'Also goes in the Diary as a court date.' : undefined}>
+      <Field label="Date" hint={fromCourt ? 'Next date from eCourts. It goes in the Diary.' : listed || (date > today() && date !== item?.date) ? 'Also goes in the Diary as a court date.' : undefined}>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      {listed && (
-        <Field label="Purpose (optional)">
-          <input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
-        </Field>
-      )}
+      {purposeDay && <PurposeField label="Purpose (optional)" value={purpose} onChange={setPurpose}
+        hint={item && `For the court date ${longDate(purposeDay)}.`} />}
       <CourtField label="Court (optional)" value={court} onChange={setCourt} />
       {!staff && (
         <Field label="Description (optional)">
@@ -301,22 +337,6 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
   );
 }
 
-export const PURPOSES = ['Arguments', 'Evidence', 'Reply', 'Order', 'Appearance'];
-
-function PurposeField({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
-  return (
-    <Field label={label} hint={
-      <span className="chips">
-        {PURPOSES.map((p) => (
-          <button key={p} type="button" className="chip" aria-pressed={value === p} onClick={() => onChange(p)}>{p}</button>
-        ))}
-      </span>
-    }>
-      <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" />
-    </Field>
-  );
-}
-
 /** Says the weekday, and how busy that day already is, before he agrees to a date. */
 export function DayHint({ day, cases, except }: { day: string; cases: Case[]; except?: number }) {
   if (!day) return null;
@@ -363,9 +383,7 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
       <Field label="Next date">
         <input type="date" value={next} min={addDays(item.date, 1)} onChange={(e) => setNext(e.target.value)} />
       </Field>
-      <Field label="Purpose">
-        <input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} list="purposes" autoComplete="off" enterKeyHint="done" />
-      </Field>
+      <PurposeField label="Purpose" value={purpose} onChange={setPurpose} />
       <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       {(error || next) && <p role="alert">{error ? <span className="warn">{error}</span> : <DayHint day={next} cases={cases} />}</p>}
     </form>
@@ -399,9 +417,7 @@ export function DateForm({ of, item, send, onSaved }: Pick<Common, 'send'> & { o
       <Field label="Date of hearing">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label="Purpose">
-        <input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} list="purposes" autoComplete="off" enterKeyHint="done" />
-      </Field>
+      <PurposeField label="Purpose" value={purpose} onChange={setPurpose} />
       <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       {error && <p role="alert"><span className="warn">{error}</span></p>}
     </form>

@@ -2,19 +2,19 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { calendarLink, checkEcourts, refresh, removeCourt, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
+import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
 import type { Case, CaseFile, Hearing, Kind, Payment, Result, Role } from '@/lib/types';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
 import { prepareFile } from '@/lib/compress';
 import { receiptLink } from '@/lib/share';
-import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, StaffPinSheet, UpiSheet } from './Forms';
+import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, PurposeSheet, StaffPinSheet, UpiSheet } from './Forms';
 import { ImportSheet } from './ImportSheet';
 import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
-import { keepAlerts, Settings, usedBy } from './Settings';
-import { Confirm, Courts, HideAmounts, Icon, Staff } from './ui';
+import { datesFor, keepAlerts, Settings, usedBy } from './Settings';
+import { Confirm, Courts, HideAmounts, Icon, Purposes, Staff } from './ui';
 
 type Open =
   | { sheet: 'case'; item?: Case; more?: boolean }
@@ -25,6 +25,7 @@ type Open =
   | { sheet: 'file'; file: CaseFile }
   | { sheet: 'collect'; of: Case }
   | { sheet: 'court'; court: string | null }
+  | { sheet: 'purpose'; purpose: string | null }
   | { sheet: 'import' }
   | { sheet: 'upi' }
   | { sheet: 'name' }
@@ -49,9 +50,10 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
+export function Ledger({ initial, initialCourts, initialPurposes, profile, alertKey, version }: {
   initial: Case[];
   initialCourts: string[];
+  initialPurposes: string[];
   profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null };
   alertKey: string;
   /** Changes with every update of the app */
@@ -59,6 +61,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
 }) {
   const [cases, setCases] = useState(initial);
   const [courts, setCourts] = useState(initialCourts);
+  const [purposes, setPurposes] = useState(initialPurposes);
   const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>({ court: '', sort: '' });
   const [overviewCourt, setOverviewCourt] = useState('');
   const [owner, setOwner] = useState(profile.name);
@@ -118,7 +121,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
     // An app left open for days must not show old figures.
     const onShow = () => {
       if (document.visibilityState !== 'visible') return;
-      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); } }).catch(() => {});
+      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.purposes) setPurposes(r.purposes); } }).catch(() => {});
       // After an update the app loads itself again, but never while something is being typed.
       fetch('/api/version', { cache: 'no-store' })
         .then(async (r) => {
@@ -151,6 +154,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
       if (!r.ok) return r.error;
       setCases(r.cases);
       if (r.courts) setCourts(r.courts);
+      if (r.purposes) setPurposes(r.purposes);
       done(r.id);
       return null;
     } catch {
@@ -199,6 +203,12 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
     if (problem) say(problem);
   }
 
+  async function dropPurpose(purpose: string) {
+    setOpen(null);
+    const problem = await send(() => removePurpose(purpose), () => say('Purpose removed'));
+    if (problem) say(problem);
+  }
+
   async function addFiles(caseId: number, files: File[]) {
     let saved = 0;
     for (const file of files) {
@@ -244,6 +254,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
   return (
     <Staff value={staff}>
     <Courts value={courts}>
+    <Purposes value={purposes}>
     <HideAmounts value={hidden}>
       <header className="topbar">
         {current ? (
@@ -295,7 +306,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
             onNext={(next) => say(`Next date ${longDate(next)}`)}
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'settings' ? (
-          <Settings cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -375,6 +386,11 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
           onDelete={() => open.court && dropCourt(open.court)}
           onSaved={() => { close(); say('Court saved'); }} />
       )}
+      {open?.sheet === 'purpose' && (
+        <PurposeSheet purpose={open.purpose} used={open.purpose ? datesFor(cases, open.purpose) : 0} send={send} onClose={close}
+          onDelete={() => open.purpose && dropPurpose(open.purpose)}
+          onSaved={() => { close(); say('Purpose saved'); }} />
+      )}
       {open?.sheet === 'import' && (
         <ImportSheet cases={cases} owner={owner} canFind={autoCheck !== null} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />
       )}
@@ -392,6 +408,7 @@ export function Ledger({ initial, initialCourts, profile, alertKey, version }: {
       )}
       {ask && <Confirm {...ask} onNo={() => setAsk(null)} />}
     </HideAmounts>
+    </Purposes>
     </Courts>
     </Staff>
   );

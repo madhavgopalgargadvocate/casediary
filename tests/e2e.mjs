@@ -442,7 +442,7 @@ try {
   await setIn('Next date', until(1));
   check('says how busy the day is', await sees('1 other case that day'));
   await setIn('Next date', until(14));
-  await tap('Evidence', 'dialog');
+  await (await field('Next purpose (optional)')).select('Evidence');
   await shot('16-after-court');
   await tap('Save', 'dialog');
   await sees('Next date ');
@@ -455,7 +455,7 @@ try {
   const bansal = await page.$$eval('dialog option', (l) => l.find((o) => o.text.includes('Bansal')).value);
   await (await field('Case')).select(bansal);
   await setIn('Court date', until(1));
-  await tap('Order', 'dialog');
+  await (await field('Purpose (optional)')).select('Order');
   await page.$eval('dialog form', (f) => { f.requestSubmit(); f.requestSubmit(); });
   await sees('Court date saved');
   check('court date saved once', (await block('Coming up')).split('Bansal').length === 2);
@@ -1225,6 +1225,96 @@ try {
     check('an unused court can be removed', !(await block('Courts')).includes('Saket Court'));
   }
 
+  // The list of purposes, in Settings, a new case and a saved one
+  {
+    const closed = () => page.waitForFunction(() => !document.querySelector('dialog'));
+    const options = async (label) => (await field(label)).evaluate((e) => [...e.options].map((o) => o.text));
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.goto(URL + '/?tab=settings');
+    await sees('Purposes');
+    check('the usual purposes are there from the start', (await block('Purposes')).includes('Evidence') && (await block('Purposes')).includes('Appearance'), await block('Purposes'));
+    const addPurpose = async (name) => { await tap('Add purpose', 'main'); await type('Purpose name', name); await tap('Save', 'dialog'); await closed(); };
+    await addPurpose('Charge Framing');
+    await sees('Charge Framing');
+    await addPurpose('charge framing');
+    check('a purpose is added once', (await block('Purposes')).toLowerCase().split('charge framing').length === 2);
+    await page.$$eval('.block h2', (l) => l.find((e) => e.innerText === 'Purposes').scrollIntoView());
+    await shot('56-purposes');
+    check('purposes fit the screen', await fits());
+
+    await page.goto(URL);
+    await page.click('.add');
+    await type('First party', 'Aab Purpose');
+    const offered = await options('Purpose (optional)');
+    check('a new case offers the purposes', offered.includes('Charge Framing') && offered.at(-1).startsWith('Add a new purpose'), offered.join());
+    await setIn('Date', until(-3));
+    await page.waitForFunction(() => ![...document.querySelectorAll('dialog label > span')].some((e) => e.innerText === 'Purpose (optional)'));
+    check('a past date asks for no purpose', true);
+    await setIn('Date', until(41));
+    await (await field('Purpose (optional)')).select('Charge Framing');
+    await shot('57-new-case-purpose');
+    check('new case with a purpose fits the screen', await fits());
+    await tap('Save', 'dialog');
+    await sees('Case saved');
+    check('the purpose goes in the diary with the date', (await block('Court dates')).includes('Charge Framing') && (await block('Court dates')).includes('In 41 days'), await block('Court dates'));
+
+    // Edited: another purpose, a new one typed in
+    await closed();
+    await tap('Edit case', 'main');
+    check('the case form shows its purpose', (await (await field('Purpose (optional)')).evaluate((e) => e.value)) === 'Charge Framing' && await sees('For the court date '));
+    await (await field('Purpose (optional)')).select('+');
+    await type('Purpose (optional)', 'Bail Hearing');
+    await tap('Save', 'dialog');
+    await closed();
+    const changed = await block('Court dates');
+    check('a saved case gets a purpose by editing it', changed.includes('Bail Hearing') && !changed.includes('Charge Framing') && changed.split('In 41 days').length === 2, changed);
+
+    // The date moves, and its purpose with it
+    await tap('Edit case', 'main');
+    await setIn('Date', until(43));
+    await (await field('Purpose (optional)')).select('Evidence');
+    await tap('Save', 'dialog');
+    await closed();
+    const moved = await block('Court dates');
+    check('a new date and purpose are saved together', moved.includes('Evidence') && moved.includes('In 43 days') && !moved.includes('In 41 days'), moved);
+
+    // In court today
+    await page.goto(URL);
+    await page.click('.add');
+    await type('First party', 'Aac Today');
+    await (await field('Purpose (optional)')).select('Reply');
+    await tap('Save', 'dialog');
+    await sees('Case saved');
+    check('a purpose for today puts today in the diary', (await block('Court dates')).includes('Reply'), await block('Court dates'));
+
+    // Renamed and removed
+    await page.goto(URL + '/?tab=settings');
+    check('a purpose typed in a case joins the list', (await block('Purposes')).includes('Bail Hearing'));
+    await tap('Bail Hearing', 'main');
+    await setIn('Purpose name', 'evidence');
+    await tap('Save', 'dialog');
+    check('two purposes cannot get the same name', await sees('This purpose is already in the list.'));
+    await tap('Remove from the list', 'dialog');
+    await sees('Purpose removed');
+    check('a purpose can be removed', !(await block('Purposes')).includes('Bail Hearing'));
+    await tap('Reply', 'main');
+    await setIn('Purpose name', 'Written Reply');
+    await tap('Save', 'dialog');
+    await closed();
+    await page.goto(URL);
+    await tap('Aac Today', 'main');
+    await sees('Court dates');
+    check('a renamed purpose changes in the cases too', (await block('Court dates')).includes('Written Reply'));
+    for (const name of ['Aac Today', 'Aab Purpose']) {
+      await page.goto(URL);
+      await tap(name, 'main');
+      await sees('Court dates');
+      await tap('Delete', '.actions');
+      await page.click('.confirm .button');
+      await sees('Case deleted');
+    }
+  }
+
   // Two parties, joined as one name
   {
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -1304,17 +1394,20 @@ try {
   const inline = async (label, day, purpose, how) => {
     const form = await page.waitForSelector(`.next-form[aria-label="${label}"]`);
     await form.$eval('input[type=date]', (e, day) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, day); e.dispatchEvent(new Event('input', { bubbles: true })); }, day);
-    const box = await form.$('input[list]');
-    await box.type(purpose);
-    if (how === 'enter') await box.press('Enter');
-    else await (await form.$('button')).click();
+    if (purpose) {
+      await (await form.$('select')).select('+');
+      const box = await form.waitForSelector('input:not([type=date])');
+      await box.type(purpose);
+    }
+    if (how === 'enter') await page.keyboard.press('Enter');
+    else await (await form.$('.button')).click();
   };
   await page.$eval('.next-form', (e) => e.scrollIntoView({ block: 'center' }));
   await shot('40-inline-phone');
   const small = [];
   for (const width of [320, 390, 768, 1000, 1366, 1920]) {
     await page.setViewport({ width, height: 800 });
-    small.push(await fits() && await page.$$eval('.next-form', (l) => l.every((f) => [...f.querySelectorAll('input, button')].every((e) => { const a = e.getBoundingClientRect(), b = f.closest('li').getBoundingClientRect(); return a.width >= 90 && a.height >= 44 && a.right <= b.right && a.left >= b.left; }))));
+    small.push(await fits() && await page.$$eval('.next-form', (l) => l.every((f) => [...f.querySelectorAll('input, select, button')].every((e) => { const a = e.getBoundingClientRect(), b = f.closest('li').getBoundingClientRect(); return a.width >= 90 && a.height >= 44 && a.right <= b.right && a.left >= b.left; }))));
   }
   check('next date boxes fit every width', open1.length > 1 && small.every(Boolean), `${open1} ${small}`);
   await page.setViewport({ width: 1366, height: 800 });
@@ -1392,9 +1485,9 @@ try {
   await page.$eval(coming20, (e) => e.scrollIntoView({ block: 'center' }));
   await shot('45-coming-laptop');
   await page.select(coming20 + ' select', '+');
-  await page.waitForFunction((q) => document.querySelectorAll(q + ' input').length === 3, {}, coming20);
+  await page.waitForFunction((q) => document.querySelectorAll(q + ' input').length === 2, {}, coming20);
   await fill(0, 'MJM');
-  await fill(2, 'Order');
+  await page.select(coming20 + ' select', 'Order');
   await page.click(coming20 + ' .button');
   check('court and purpose of a coming date are saved', await sees('MJM · Order'));
   const last = await page.$$eval('.printout tbody tr', (l) => l.map((e) => [...e.children].map((d) => d.textContent)).find((x) => x[2].startsWith('Sharma')));

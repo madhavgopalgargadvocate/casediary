@@ -4,7 +4,7 @@ import { useContext, useEffect, useState } from 'react';
 import { addDays, dayName, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
-import { DateForm, NextForm, PURPOSES } from './Forms';
+import { DateForm, NextForm } from './Forms';
 import { courtNow, CourtPick, inCourt, Pick } from './Filters';
 import { Courts, Icon } from './ui';
 
@@ -181,7 +181,6 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
         </section>
       )}
       </div>
-      <datalist id="purposes">{PURPOSES.map((p) => <option key={p} value={p} />)}</datalist>
 
       {/* Only on paper */}
       {list.length > 0 && (

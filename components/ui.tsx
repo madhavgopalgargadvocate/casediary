@@ -9,6 +9,8 @@ export const Staff = createContext(false);
 
 /** The courts to choose from, A to Z */
 export const Courts = createContext<string[]>([]);
+/** The purposes to choose from, A to Z */
+export const Purposes = createContext<string[]>([]);
 
 export function Money({ value }: { value: number }) {
   return useContext(HideAmounts) ? (
