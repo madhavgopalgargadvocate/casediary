@@ -64,7 +64,7 @@ export type Kind = 'case' | 'payment' | 'hearing' | 'file' | 'ruling';
 export type Role = 'owner' | 'staff';
 
 export type Done = { ok: true } | { ok: false; error: string };
-export type Result = { ok: true; cases: Case[]; courts?: string[]; purposes?: string[]; stars?: string[]; id?: number } | { ok: false; error: string };
+export type Result = { ok: true; cases: Case[]; courts?: string[]; courtNos?: Record<string, number>; purposes?: string[]; stars?: string[]; id?: number } | { ok: false; error: string };
 
 /** A Word file of rulings, without its text */
 export type RulingFile = { id: number; name: string; entries: number; date: string };

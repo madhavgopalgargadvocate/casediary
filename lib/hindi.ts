@@ -238,6 +238,11 @@ Oldest first⇒पुराने पहले
 Name A to Z⇒नाम A से Z
 Name Z to A⇒नाम Z से A
 Next court date⇒अगली तारीख
+Court by serial no.⇒कोर्ट क्रम से
+Serial no. of {0}⇒{0} का क्रम
+Order of courts saved⇒कोर्ट का क्रम सेव हो गया
+Enter a number from 1 to 999.⇒1 से 999 तक का नंबर लिखें।
+Give each court a serial no. The Diary and the print follow it: court 1 first, then 2. Courts without a number come after, A to Z.⇒हर कोर्ट को क्रम नंबर दें। डायरी और प्रिंट उसी क्रम में आएंगे: पहले 1, फिर 2। बिना नंबर वाले कोर्ट बाद में, A से Z।
 Court A to Z⇒कोर्ट A से Z
 Purpose A to Z⇒प्रयोजन A से Z
 Most pending⇒सबसे ज़्यादा बाकी
@@ -247,6 +252,7 @@ To⇒तक
 Clear filters⇒फ़िल्टर हटाएं
 Serial no.⇒क्रम सं.
 Show or hide⇒दिखाएं या छिपाएं
+Its rulings will no longer be found. You can bring it back from Settings, or add the new file.⇒इसकी रूलिंग खोज में नहीं आएंगी। इसे सेटिंग से वापस ला सकते हैं, या नई फ़ाइल जोड़ सकते हैं।
 Rulings are shown⇒रूलिंग दिख रही हैं
 Rulings are hidden⇒रूलिंग छिपी हैं
 The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.⇒आपकी स्क्रीन पर रूलिंग टैब। स्टाफ को यह कभी नहीं दिखता। छिपाने से कुछ हटता नहीं।

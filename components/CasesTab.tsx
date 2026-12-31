@@ -5,7 +5,7 @@ import { tr } from '@/lib/i18n';
 import { useContext, useState } from 'react';
 import { addDays, longDate, niceDate, promiseWhen, today } from '@/lib/format';
 import type { Case } from '@/lib/types';
-import { courtNow, CourtPick, inCourt, Pick } from './Filters';
+import { courtNow, CourtPick, inCourt, Pick, useCourtOrder } from './Filters';
 import { inText } from '@/lib/find';
 import { Mic } from './Mic';
 import { Courts, Icon, Money, Staff } from './ui';
@@ -23,6 +23,7 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
   const [picked, setPicked] = useState(NONE);
   const set = (change: Partial<typeof NONE>) => setPicked((p) => ({ ...p, ...change }));
   const f = { ...picked, court: courtNow(picked.court, useContext(Courts)) };
+  const courtOrder = useCourtOrder();
   const now = today();
 
   const inTime = (c: Case) => {
@@ -43,7 +44,7 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
     az: byName,
     za: (a, b) => byName(b, a),
     next: (a, b) => byText(nextDate(a, now), nextDate(b, now)) || byName(a, b),
-    court: (a, b) => byText(a.court, b.court) || byName(a, b),
+    court: (a, b) => courtOrder.compare(a.court, b.court) || byName(a, b),
     pending: (a, b) => b.pending - a.pending || byName(a, b),
   };
   const on = [f.court, f.when, f.money].filter(Boolean).length;
@@ -82,7 +83,7 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
         {!staff && <Pick label={tr('Amount')} value={f.money} onChange={(money) => set({ money })} options={[
           ['', tr('Any amount')], ['pending', tr('Pending')], ['cleared', tr('Cleared')], ['blank', tr('Amount not entered')]]} />}
         <Pick label={tr('Order')} value={f.sort} onChange={(sort) => set({ sort })} options={[
-          ['', tr('Newest first')], ['old', tr('Oldest first')], ['az', tr('Name A to Z')], ['za', tr('Name Z to A')], ['next', tr('Next court date')], ['court', tr('Court A to Z')],
+          ['', tr('Newest first')], ['old', tr('Oldest first')], ['az', tr('Name A to Z')], ['za', tr('Name Z to A')], ['next', tr('Next court date')], ['court', courtOrder.label],
           ...(staff ? [] : [['pending', tr('Most pending')] as [string, string]])]} />
         {f.when === 'range' && (
           <div className="range">

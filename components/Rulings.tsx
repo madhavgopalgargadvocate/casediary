@@ -227,7 +227,8 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
           <h2>{tr('Your Word files')}</h2>
           <ul className="files">
             {files.map((f) => (
-              <li key={f.id}><button onClick={() => onRead(f.id)}><Icon name="book" /><span><b>{own(f.name)}</b><small>{trn(f.entries, '{0} ruling', '{0} rulings')} · {niceDate(f.date)}</small></span></button></li>
+              <li key={f.id}><button onClick={() => onRead(f.id)}><Icon name="book" /><span><b>{own(f.name)}</b><small>{trn(f.entries, '{0} ruling', '{0} rulings')} · {niceDate(f.date)}</small></span></button>
+                <button className="remove" aria-label={tr('Delete {0}', own(f.name))} onClick={() => onDelete(f)}><Icon name="trash" size={20} /></button></li>
             ))}
           </ul>
           <button className="button quiet" disabled={!!busy} onClick={() => pick.current?.click()}>{busy || tr('Add Word file')}</button>

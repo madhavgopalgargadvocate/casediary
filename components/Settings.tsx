@@ -1,14 +1,16 @@
 'use client';
 
 import { own } from '@/lib/names';
+import { latinDigits } from '@/lib/speech';
 import { tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
-import { endOtherSessions, logout, saveLook, setAutoCheck, setDeleted, setShown, settingsInfo, staffAccess } from '@/app/actions';
+import { endOtherSessions, logout, placeCourt, saveLook, setAutoCheck, setDeleted, setShown, settingsInfo, staffAccess } from '@/app/actions';
 import { fileSize, niceDate, rupees } from '@/lib/format';
 import { FULL, NEARLY } from '@/lib/load';
 import type { Case, Deleted, Result } from '@/lib/types';
 import { Alerts, keepAlerts } from './Alerts';
-import { Courts, Purposes, Room, Icon, Staff } from './ui';
+import { useCourtOrder } from './Filters';
+import { CourtNos, Courts, Purposes, Room, Icon, Staff } from './ui';
 
 export { keepAlerts };
 
@@ -67,6 +69,25 @@ function Look({ lang, theme, say }: { lang: Lang; theme: Theme; say: (text: stri
   );
 }
 
+/** The serial number of a court, saved on Enter or when he goes on */
+function CourtNo({ court, no, send, say }: { court: string; no?: number; send: (change: () => Promise<Result>, done: () => void) => Promise<string | null>; say: (text: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  async function save() {
+    if (draft === null) return;
+    const next = draft ? Number(draft) : null;
+    if (next !== (no ?? null)) {
+      const problem = await send(() => placeCourt(court, next), () => say(tr('Order of courts saved')));
+      if (problem) say(problem);
+    }
+    setDraft(null);
+  }
+  return (
+    <input className="court-no" inputMode="numeric" enterKeyHint="done" autoComplete="off" maxLength={3} placeholder="–" aria-label={tr('Serial no. of {0}', own(court))} data-typed={draft === null ? undefined : ''}
+      value={draft ?? no ?? ''} onFocus={(e) => e.target.select()} onChange={(e) => setDraft(latinDigits(e.target.value).replace(/\D/g, ''))} onBlur={save}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+  );
+}
+
 /** Only in the Hindi app: the spellings put right by hand */
 function Spellings({ list, onOpen }: { list: [string, string][]; onOpen: (word: string) => void }) {
   return (
@@ -116,6 +137,9 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
 }) {
   const staff = useContext(Staff);
   const courts = useContext(Courts);
+  const nos = useContext(CourtNos);
+  const { compare } = useCourtOrder();
+  const sorted = [...courts].sort(compare);
   const purposes = useContext(Purposes);
   const { stars } = useContext(Room);
   const [leaving, setLeaving] = useState(false);
@@ -268,12 +292,15 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
           <button className="chip" onClick={() => onCourt(null)}><Icon name="plus" size={18} />{tr('Add court')}</button>
         </div>
         {courts.length ? (
-          <ul className="rows">
-            {courts.map((c) => {
-              const n = usedBy(cases, c);
-              return <li key={c}><button onClick={() => onCourt(c)}><span><b>{own(c)}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
-            })}
-          </ul>
+          <>
+            <p className="soft purposes-note">{tr('Give each court a serial no. The Diary and the print follow it: court 1 first, then 2. Courts without a number come after, A to Z.')}</p>
+            <ul className="rows split">
+              {sorted.map((c) => {
+                const n = usedBy(cases, c);
+                return <li key={c}><CourtNo court={c} no={nos[c.toLowerCase()]} send={send} say={say} /><button onClick={() => onCourt(c)}><span><b>{own(c)}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
+              })}
+            </ul>
+          </>
         ) : (
           <p className="soft">{tr('Add your courts once. Then choose one from the list in every case and court date.')}</p>
         )}

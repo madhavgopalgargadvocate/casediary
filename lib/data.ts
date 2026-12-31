@@ -81,6 +81,11 @@ export async function getCourts(): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
+/** The number he gave a court, by its name in small letters */
+export async function getCourtNos(): Promise<Record<string, number>> {
+  return Object.fromEntries((await query('select lower(name) as name, place from courts where place is not null')).map((r) => [r.name, r.place]));
+}
+
 /** The purposes from Settings, A to Z. Others may be in use, such as those from eCourts. */
 export async function getPurposes(): Promise<string[]> {
   return (await query('select name from purposes order by lower(name)')).map((r) => r.name);

@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { casesFor, getCases, getCourts, getDeleted, getPurposes, getSpellings, getStars } from '@/lib/data';
+import { casesFor, getCases, getCourtNos, getCourts, getDeleted, getPurposes, getSpellings, getStars } from '@/lib/data';
 import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
@@ -50,8 +50,8 @@ async function run(change?: () => Promise<number | void>, allow: Role = 'owner')
   if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    const [cases, courts, purposes, stars] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars()]);
-    return { ok: true, cases, courts, purposes, stars, id };
+    const [cases, courts, purposes, stars, courtNos] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars(), getCourtNos()]);
+    return { ok: true, cases, courts, courtNos, purposes, stars, id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     console.error(error);
@@ -130,6 +130,16 @@ export async function saveCourt(old: string | null, name: string) {
        update hearings set court=$2 where lower(court)=lower($1)`,
       [from, to],
     );
+  });
+}
+
+/** The place of a court in the Diary and on paper, or null for none */
+export async function placeCourt(name: string, place: number | null) {
+  return run(async () => {
+    const court = await courtName(name);
+    if (!court) throw new Invalid('That entry no longer exists.');
+    if (place !== null && !(Number.isInteger(place) && place >= 1 && place <= 999)) throw new Invalid('Enter a number from 1 to 999.');
+    await query('update courts set place=$2 where lower(name)=lower($1)', [court, place]);
   });
 }
 

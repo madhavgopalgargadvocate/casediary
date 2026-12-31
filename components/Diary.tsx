@@ -11,7 +11,7 @@ import { type Paper, PAPERS } from '@/lib/paper';
 import { DaySheet, type Entry } from './DaySheet';
 import { NextForm } from './Forms';
 import { Printout } from './Printout';
-import { courtNow, CourtPick, inCourt, Pick } from './Filters';
+import { courtNow, CourtPick, inCourt, Pick, useCourtOrder } from './Filters';
 import { Courts, Icon, Room } from './ui';
 
 /** The case's next court date after this one */
@@ -97,6 +97,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
     );
   };
 
+  const courtOrder = useCourtOrder();
   // The screen, the paper and the WhatsApp list all stand in this order.
   const byText = (a: string, b: string) => (a && b ? a.localeCompare(b) : a ? -1 : b ? 1 : 0);
   const byName = (a: Entry, b: Entry) => a.c.name.localeCompare(b.c.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -104,7 +105,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
     filter.sort === 'az' ? byName(a, b)
       : filter.sort === 'za' ? byName(b, a)
         : filter.sort === 'purpose' ? byText(a.h.purpose, b.h.purpose) || byName(a, b)
-          : byText(a.h.court, b.h.court) || byName(a, b));
+          : courtOrder.compare(a.h.court, b.h.court) || byName(a, b));
   // On the screen a row stays where it is while he changes its court or purpose. The paper is always in order.
   const order = useRef({ of: '', ids: [] as number[] });
   const of = [day, filter.sort, court].join('|');
@@ -128,7 +129,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
         <div className="filters">
           <CourtPick value={court} onChange={(c) => onFilter({ ...filter, court: c })} />
           <Pick label={tr('Order')} value={filter.sort} onChange={(sort) => onFilter({ ...filter, sort })}
-            options={[['', tr('Court A to Z')], ['az', tr('Name A to Z')], ['za', tr('Name Z to A')], ['purpose', tr('Purpose A to Z')]]} />
+            options={[['', courtOrder.label], ['az', tr('Name A to Z')], ['za', tr('Name Z to A')], ['purpose', tr('Purpose A to Z')]]} />
         </div>
       )}
       <div className="diary">

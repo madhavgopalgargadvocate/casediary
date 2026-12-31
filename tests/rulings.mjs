@@ -227,6 +227,16 @@ try {
   check('a file can be deleted', await sees('Add your Word file of rulings') && await sees('File deleted'));
   await tap('Undo');
   check('and brought back', await sees('Your Word files') && await sees('Restored'));
+  await shot('70-files');
+  await page.click('.files .remove');
+  check('the bin beside a file asks first', await sees('Its rulings will no longer be found.') && await fits());
+  await tap('Cancel', '.confirm');
+  check('Cancel keeps the file', (await page.$$('.files li')).length === 1);
+  await page.click('.files .remove');
+  await tap('Delete', '.confirm button');
+  check('the bin deletes the file', await sees('Add your Word file of rulings'));
+  await choose(second);
+  check('the latest file can be added after that', await sees('added, 2 rulings') && (await page.$$('.files li')).length === 1);
 
   const outside = await fetch(URL + '/api/rulings');
   const post = await fetch(URL + '/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' });
@@ -253,6 +263,40 @@ try {
   check('staff choose language and colours too', await helper.waitForFunction(() => document.body.innerText.includes('Language and colours')).then(() => true, () => false));
   check('staff have no switch for it', !(await helper.$('#rulings-switch')));
   await helperSpace.close();
+
+  // The order of the courts
+  {
+    const onPaper = () => page.$$eval('.printout tbody tr:not(.empty-row)', (l) => l.map((e) => e.children[1].textContent));
+    const number = async (court, n) => {
+      const box = await page.waitForSelector(`[aria-label="Serial no. of ${court}"]`);
+      await box.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.focus(); e.select(); });
+      if (n) await page.keyboard.type(n); else await page.keyboard.press('Backspace');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.body.innerText.includes('Order of courts saved'));
+      await page.waitForFunction(() => !document.querySelector('.court-no[data-typed]'));
+    };
+    await page.goto(URL + '/?tab=diary');
+    await page.waitForSelector('.printout tbody tr');
+    const before = await onPaper();
+    check('courts stand A to Z without numbers', before.join('|') === 'District Court, Room 4|District Court, Room 7' && await sees('Court A to Z'), before.join('|'));
+    await page.goto(URL + '/?tab=settings');
+    await number('District Court, Room 7', '1');
+    await number('District Court, Room 4', '2');
+    const listed = await page.$$eval('.rows li:has(.court-no) b', (l) => l.map((e) => e.innerText));
+    check('Settings lists the courts by number', listed.slice(0, 2).join('|') === 'District Court, Room 7|District Court, Room 4' && listed.length > 2 && await fits(), listed.join('|'));
+    await shot('71-court-order');
+    await page.goto(URL + '/?tab=diary');
+    await page.waitForSelector('.printout tbody tr');
+    check('the print follows the numbers', (await onPaper()).join('|') === 'District Court, Room 7|District Court, Room 4' && await sees('Court by serial no.'), (await onPaper()).join('|'));
+    check('and the day on the screen too', (await page.$$eval('.day-sheet .c-party b', (l) => l.map((e) => e.textContent))).join('|') === 'Khan Partnership Matter|Sharma Property Dispute');
+    await page.goto(URL + '/?tab=settings');
+    await number('District Court, Room 7', '');
+    await page.goto(URL + '/?tab=diary');
+    await page.waitForSelector('.printout tbody tr');
+    check('a court without a number comes after the others', (await onPaper()).join('|') === 'District Court, Room 4|District Court, Room 7');
+    await page.goto(URL + '/?tab=settings');
+    await number('District Court, Room 4', '');
+  }
 
   // The owner hides the tab from himself
   await page.goto(URL + '/?tab=settings');

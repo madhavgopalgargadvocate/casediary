@@ -12,6 +12,8 @@ export const Staff = createContext(false);
 
 /** The courts to choose from, A to Z */
 export const Courts = createContext<string[]>([]);
+/** The number he gave a court, by its name in small letters. It sets the order in the Diary and on paper. */
+export const CourtNos = createContext<Record<string, number>>({});
 /** The purposes to choose from, A to Z */
 export const Purposes = createContext<string[]>([]);
 

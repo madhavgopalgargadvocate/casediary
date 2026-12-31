@@ -1,7 +1,7 @@
 import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext } from 'react';
-import { Courts } from './ui';
+import { CourtNos, Courts } from './ui';
 
 export function Pick({ label, value, options, onChange }: {
   label: string;
@@ -21,6 +21,20 @@ export function Pick({ label, value, options, onChange }: {
 export function CourtPick({ value, onChange }: { value: string; onChange: (court: string) => void }) {
   const courts = useContext(Courts);
   return <Pick label={tr('Court')} value={value} onChange={onChange} options={[['', tr('All courts')], ...courts.map((c): [string, string] => [c, own(c)]), ['-', tr('Court not entered')]]} />;
+}
+
+/** Courts in his own order: by their number, then those without one A to Z, and no court at the end */
+export function useCourtOrder() {
+  const nos = useContext(CourtNos);
+  const no = (court: string) => nos[court.toLowerCase()] ?? Infinity;
+  return {
+    label: Object.keys(nos).length ? tr('Court by serial no.') : tr('Court A to Z'),
+    compare: (a: string, b: string) => {
+      if (!a || !b) return a ? -1 : b ? 1 : 0;
+      const x = no(a), y = no(b);
+      return x === y ? a.localeCompare(b) : x - y;
+    },
+  };
 }
 
 /** A court that was renamed or removed no longer filters anything. */

@@ -19,7 +19,7 @@ import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
 import { Rulings } from './Rulings';
 import { datesFor, keepAlerts, Settings, usedBy } from './Settings';
-import { Confirm, Courts, HideAmounts, Icon, Purposes, Room, Staff } from './ui';
+import { Confirm, CourtNos, Courts, HideAmounts, Icon, Purposes, Room, Staff } from './ui';
 
 type Open =
   | { sheet: 'case'; item?: Case; more?: boolean }
@@ -54,12 +54,13 @@ const greeting = () => {
   return h < 12 ? tr('Good morning') : h < 17 ? tr('Good afternoon') : tr('Good evening');
 };
 
-export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialPurposes, initialStars, profile, alertKey, version }: {
+export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialCourtNos, initialPurposes, initialStars, profile, alertKey, version }: {
   lang: Lang;
   theme: Theme;
   initialSpellings: [string, string][];
   initial: Case[];
   initialCourts: string[];
+  initialCourtNos: Record<string, number>;
   initialPurposes: string[];
   initialStars: string[];
   profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean };
@@ -76,6 +77,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   // Without its number a case looks as it does for staff, on every screen and in the search
   const cases = useMemo(() => (showSerial ? allCases : allCases.map((c) => ({ ...c, no: 0 }))), [allCases, showSerial]);
   const [courts, setCourts] = useState(initialCourts);
+  const [courtNos, setCourtNos] = useState(initialCourtNos);
   const [purposes, setPurposes] = useState(initialPurposes);
   const [stars, setStars] = useState(initialStars);
   const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>({ court: '', sort: '' });
@@ -144,7 +146,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
     // An app left open for days must not show old figures.
     const onShow = () => {
       if (document.visibilityState !== 'visible') return;
-      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.purposes) setPurposes(r.purposes); if (r.stars) setStars(r.stars); } }).catch(() => {});
+      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.courtNos) setCourtNos(r.courtNos); if (r.purposes) setPurposes(r.purposes); if (r.stars) setStars(r.stars); } }).catch(() => {});
       // After an update the app loads itself again, but never while something is being typed.
       fetch('/api/version', { cache: 'no-store' })
         .then(async (r) => {
@@ -177,6 +179,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
       if (!r.ok) return tr(r.error);
       setCases(r.cases);
       if (r.courts) setCourts(r.courts);
+      if (r.courtNos) setCourtNos(r.courtNos);
       if (r.purposes) setPurposes(r.purposes);
       if (r.stars) setStars(r.stars);
       done(r.id);
@@ -302,6 +305,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   return (
     <Staff value={staff}>
     <Courts value={courts}>
+    <CourtNos value={courtNos}>
     <Purposes value={purposes}>
     <Room value={{ stars, ask: askRoom }}>
     <HideAmounts value={hidden}>
@@ -356,7 +360,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'rulings' ? (
           <Rulings doc={reading} at={params.has('at') ? Number(params.get('at')) : null} changed={rulingsChanged} say={say} onRead={read} onAsk={setAsk} onAsked={() => setAsk(null)}
-            onDelete={(file) => setAsk({ title: tr('Delete {0}?', own(file.name)), text: tr('You can bring it back from Settings.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
+            onDelete={(file) => setAsk({ title: tr('Delete {0}?', own(file.name)), text: tr('Its rulings will no longer be found. You can bring it back from Settings, or add the new file.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
         ) : tab === 'settings' ? (
           <Settings spellings={spellings} onSpelling={(word) => setOpen({ sheet: 'spelling', word })} lang={lang} theme={theme} showSerial={showSerial} onShowSerial={setShowSerial} showRulings={showRulings} onShowRulings={setShowRulings} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
@@ -468,6 +472,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
     </HideAmounts>
     </Room>
     </Purposes>
+    </CourtNos>
     </Courts>
     </Staff>
   );
