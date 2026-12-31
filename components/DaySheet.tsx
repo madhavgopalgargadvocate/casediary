@@ -1,5 +1,6 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext, useId, useRef, useState } from 'react';
 import { closeHearing, saveHearing, saveMobile } from '@/app/actions';
@@ -47,8 +48,8 @@ function ListCell({ label, value, options, starred = [], add, save }: {
       setChosen(null);
     }}>
       <option value="">{tr('Not chosen')}</option>
-      {shown && !options.includes(shown) && <option value={shown}>{shown}</option>}
-      {options.map((o) => <option key={o} value={o}>{starred.includes(o) ? `★ ${o}` : o}</option>)}
+      {shown && !options.includes(shown) && <option value={shown}>{own(shown)}</option>}
+      {options.map((o) => <option key={o} value={o}>{starred.includes(o) ? `★ ${own(o)}` : own(o)}</option>)}
       <option value="+">{add}</option>
     </select>
   );
@@ -144,37 +145,37 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
       <div className="cell c-next">
         <span className="cap">{tr('Next date')}</span>
         {next?.closed ? <span>{dayMonth(next)}</span> : (
-          <input type="date" form={form} aria-label={tr('Next date: {0}', c.name)} value={nextDay ?? next?.date ?? ''} min={addDays(h.date, 1)}
+          <input type="date" form={form} aria-label={tr('Next date: {0}', own(c.name))} value={nextDay ?? next?.date ?? ''} min={addDays(h.date, 1)}
             className={nextDay ?? next ? undefined : 'none'} onChange={(e) => pickNext(e.target.value)} />
         )}
       </div>
       <div className="cell c-court">
         <span className="cap">{tr('Court')}</span>
-        <ListCell label={tr('Court: {0}', c.name)} value={h.court} options={courts} add={tr('Add a new court…')} save={(court) => put({ court })} />
+        <ListCell label={tr('Court: {0}', own(c.name))} value={h.court} options={courts} add={tr('Add a new court…')} save={(court) => put({ court })} />
       </div>
       <div className="cell c-party">
         <button onClick={() => onOpen(c.id)}>
-          <b>{c.name}</b>
+          <b>{own(c.name)}</b>
           {c.caseNo && <small>{c.caseNo}</small>}
           {h.source === 'ecourts' && !h.closed && <small>{tr('From eCourts')}</small>}
-          {h.closed && <small className="outcome"><Icon name="check" size={14} /> {h.outcome || tr('Done')}</small>}
+          {h.closed && <small className="outcome"><Icon name="check" size={14} /> {own(h.outcome) || tr('Done')}</small>}
         </button>
         {!h.closed && (h.date <= now
-          ? <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', c.name)}>{tr('After court')}</button>
-          : moved === null && <button className="chip" onClick={() => { setError(''); setMoved(h.date); }} aria-label={tr('Change date: {0}', c.name)}>{tr('Change date')}</button>)}
+          ? <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', own(c.name))}>{tr('After court')}</button>
+          : moved === null && <button className="chip" onClick={() => { setError(''); setMoved(h.date); }} aria-label={tr('Change date: {0}', own(c.name))}>{tr('Change date')}</button>)}
       </div>
       <div className="cell c-purpose">
         <span className="cap">{tr('Purpose')}</span>
-        <ListCell label={tr('Purpose: {0}', c.name)} value={h.purpose} options={purposes} starred={stars} add={tr('Add a new purpose…')} save={(purpose) => put({ purpose })} />
+        <ListCell label={tr('Purpose: {0}', own(c.name))} value={h.purpose} options={purposes} starred={stars} add={tr('Add a new purpose…')} save={(purpose) => put({ purpose })} />
       </div>
       <div className="cell c-last"><span className="cap">{tr('Last date')}</span><span>{dayMonth(last) ?? '–'}</span></div>
       <div className="cell c-contact">
         <span className="cap">{tr('Contact no.')}</span>
-        <TextCell label={tr('Contact no.: {0}', c.name)} value={showMobile(c.mobile)} tel save={mobile} />
+        <TextCell label={tr('Contact no.: {0}', own(c.name))} value={showMobile(c.mobile)} tel save={mobile} />
       </div>
 
       {/* The next date is typed in its own column. This opens below it. */}
-      <form id={form} className="next-form" hidden={nextDay === null} data-typed={nextDay === null ? undefined : ''} onSubmit={submitNext} noValidate aria-label={tr('Next date: {0}', c.name)}>
+      <form id={form} className="next-form" hidden={nextDay === null} data-typed={nextDay === null ? undefined : ''} onSubmit={submitNext} noValidate aria-label={tr('Next date: {0}', own(c.name))}>
         {nextDay !== null && <>
           <PurposeField label={nextDay ? tr('Purpose on {0}', niceDate(nextDay)) : tr('Purpose')} value={nextPurpose} onChange={setNextPurpose} />
           <button className="button" disabled={busy}>{busy ? tr('Saving…') : tr('Save')}</button>
@@ -183,7 +184,7 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
         </>}
       </form>
       {moved !== null && (
-        <form className="next-form" data-typed="" onSubmit={submitMove} noValidate aria-label={tr('Court date: {0}', c.name)}>
+        <form className="next-form" data-typed="" onSubmit={submitMove} noValidate aria-label={tr('Court date: {0}', own(c.name))}>
           <Field label={tr('Date of hearing')}><input type="date" value={moved} onChange={(e) => { setError(''); setMoved(e.target.value); }} /></Field>
           <button className="button" disabled={busy}>{busy ? tr('Saving…') : tr('Save')}</button>
           <button type="button" className="chip" onClick={() => { setMoved(null); setError(''); }}>{tr('Cancel')}</button>

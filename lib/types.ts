@@ -32,7 +32,7 @@ export type Case = {
   clientName: string;
   /** Digits with the country code, such as 919876543210, or empty */
   mobile: string;
-  /** Extra numbers. Messages and the printed diary use the first one. */
+  /** Extra numbers. Messages use the first one. */
   mobile2: string;
   mobile3: string;
   caseNo: string;

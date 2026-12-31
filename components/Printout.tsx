@@ -1,8 +1,8 @@
 'use client';
 
-import { tr } from '@/lib/i18n';
+import { own } from '@/lib/names';
+import { getLang, tr } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
-import { showMobile } from '@/lib/format';
 import { layout, pages, PAPERS, type Measure, type Paper } from '@/lib/paper';
 import { dayMonth, type Entry } from './DaySheet';
 
@@ -35,7 +35,7 @@ export function Printout({ title, samvat, list, paper }: {
 }) {
   const measure = useMeasure();
   const lines = list.map(({ c, h }) => ({
-    court: h.court, party: [c.name, c.caseNo].filter(Boolean).join(' '), purpose: h.purpose, contact: showMobile(c.mobile),
+    court: own(h.court), party: [own(c.name), c.caseNo].filter(Boolean).join(' '), purpose: own(h.purpose),
   }));
   const { columns, sizes } = layout(lines, measure, paper);
   const all = columns.reduce((a, b) => a + b);
@@ -52,14 +52,14 @@ export function Printout({ title, samvat, list, paper }: {
             {samvat && (
               <p>
                 <b lang="hi">{samvat.hindi}</b>
-                <span>{tr('{0}, Vikram Samvat {1}', samvat.english, samvat.samvat)}</span>
+                <span>{[getLang() === 'en' && samvat.english, tr('Vikram Samvat {0}', samvat.samvat)].filter(Boolean).join(', ')}</span>
               </p>
             )}
           </header>
           <table>
             <colgroup>{columns.map((w, i) => <col key={i} style={{ width: `${(w / all) * 100}%` }} />)}</colgroup>
             <thead>
-              <tr><th>{tr('Next date')}</th><th>{tr('Court')}</th><th>{tr('Party Name')}</th><th>{tr('Purpose')}</th><th>{tr('Last date')}</th><th>{tr('Contact no.')}</th></tr>
+              <tr><th>{tr('Next date')}</th><th>{tr('Court')}</th><th>{tr('Party Name')}</th><th>{tr('Purpose')}</th><th>{tr('Last date')}</th></tr>
             </thead>
             <tbody>
               {rows.map((r, i) => r ? (
@@ -67,12 +67,11 @@ export function Printout({ title, samvat, list, paper }: {
                   {/* Empty until the next date is entered, to write in by hand */}
                   <td>{dayMonth(r.e.next)}</td>
                   <td style={size(r.size.court)}>{r.line.court}</td>
-                  <td style={size(r.size.party)}><b>{r.e.c.name}</b>{r.e.c.caseNo && ` ${r.e.c.caseNo}`}</td>
+                  <td style={size(r.size.party)}><b>{own(r.e.c.name)}</b>{r.e.c.caseNo && ` ${r.e.c.caseNo}`}</td>
                   <td className="purpose" style={size(r.size.purpose)}>{r.line.purpose}</td>
                   <td>{dayMonth(r.e.last)}</td>
-                  <td className="contact">{r.line.contact}</td>
                 </tr>
-              ) : <tr key={`empty${i}`} className="empty-row"><td /><td /><td /><td /><td /><td /></tr>)}
+              ) : <tr key={`empty${i}`} className="empty-row"><td /><td /><td /><td /><td /></tr>)}
             </tbody>
           </table>
         </div>

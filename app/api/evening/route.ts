@@ -5,6 +5,8 @@ import { needsCheck } from '@/lib/ecourts';
 import { checkCases } from '@/lib/ecourtsindia';
 import { clearOldFiles } from '@/lib/files';
 import { today } from '@/lib/format';
+import { tr } from '@/lib/i18n';
+import { own } from '@/lib/names';
 
 export const maxDuration = 300;
 
@@ -12,24 +14,24 @@ export const maxDuration = 300;
 const NIGHTLY = 20;
 
 /** New dates from eCourts, if he has turned that on. Never stops the alert from going out. */
-async function courtNews(now: string): Promise<string[]> {
+async function courtNews(now: string): Promise<() => string[]> {
   try {
     const [settings] = await query('select auto_check as on from settings where id=1');
-    if (!settings?.on || !process.env.ECOURTS_API_KEY) return [];
+    if (!settings?.on || !process.env.ECOURTS_API_KEY) return () => [];
     const due = (await getCases())
       .filter((c) => needsCheck(c, now))
       .sort((a, b) => (a.ecourtsOn ?? '').localeCompare(b.ecourtsOn ?? ''))
       .slice(0, NIGHTLY);
-    if (!due.length) return [];
+    if (!due.length) return () => [];
     const { added, stopped } = await checkCases(due, 90000);
     await query('update settings set ecourts_note=$1 where id=1', [stopped ?? '']);
-    return [
-      ...(added.length ? [`New date from eCourts: ${added.join(', ')}`] : []),
-      ...(stopped ? [`Automatic court dates: ${stopped}`] : []),
+    return () => [
+      ...(added.length ? [tr('New date from eCourts: {0}', own(added.join(', ')))] : []),
+      ...(stopped ? [tr('Automatic court dates: {0}', tr(stopped))] : []),
     ];
   } catch (error) {
     console.error(error);
-    return [];
+    return () => [];
   }
 }
 

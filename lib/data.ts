@@ -86,6 +86,11 @@ export async function getPurposes(): Promise<string[]> {
   return (await query('select name from purposes order by lower(name)')).map((r) => r.name);
 }
 
+/** Hindi spellings put right by hand, as English word and Hindi word */
+export async function getSpellings(): Promise<[string, string][]> {
+  return (await query('select word, hindi from spellings order by word')).map((r) => [r.word, r.hindi]);
+}
+
 /** The names of the important purposes */
 export async function getStars(): Promise<string[]> {
   return (await query('select name from purposes where star order by lower(name)')).map((r) => r.name);

@@ -246,7 +246,10 @@ To⇒तक
 {0} of {1} cases⇒{1} में से {0} केस
 Clear filters⇒फ़िल्टर हटाएं
 Serial no.⇒क्रम सं.
-Serial numbers⇒क्रम संख्या
+Show or hide⇒दिखाएं या छिपाएं
+Rulings are shown⇒रूलिंग दिख रही हैं
+Rulings are hidden⇒रूलिंग छिपी हैं
+The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.⇒आपकी स्क्रीन पर रूलिंग टैब। स्टाफ को यह कभी नहीं दिखता। छिपाने से कुछ हटता नहीं।
 Serial numbers are shown⇒क्रम संख्या दिख रही है
 Serial numbers are hidden⇒क्रम संख्या छिपी है
 The number beside each case. Staff never see it.⇒हर केस के आगे का नंबर। स्टाफ को यह कभी नहीं दिखता।
@@ -308,7 +311,7 @@ Add court date⇒तारीख जोड़ें
 Add a case first⇒पहले केस जोड़ें
 Coming up⇒आगे की तारीखें
 Page {0} of {1}⇒पेज {0} / {1}
-{0}, Vikram Samvat {1}⇒{0}, विक्रम संवत {1}
+Vikram Samvat {0}⇒विक्रम संवत {0}
 All courts⇒सभी कोर्ट
 Court not entered⇒कोर्ट नहीं भरा
 Party name⇒पक्षकार का नाम
@@ -371,7 +374,7 @@ Description (optional)⇒विवरण (ज़रूरी नहीं)
 Client and court details⇒मुवक्किल और कोर्ट की जानकारी
 Client name⇒मुवक्किल का नाम
 Client mobile⇒मुवक्किल का मोबाइल
-WhatsApp messages and the printed diary use this number.⇒WhatsApp संदेश और डायरी के प्रिंट में यही नंबर आता है।
+WhatsApp messages use this number.⇒WhatsApp संदेश इसी नंबर पर जाते हैं।
 Second mobile (optional)⇒दूसरा मोबाइल (ज़रूरी नहीं)
 Third mobile (optional)⇒तीसरा मोबाइल (ज़रूरी नहीं)
 16 letters and digits, for checking the case on eCourts.⇒16 अक्षर और अंक, eCourts पर केस देखने के लिए।
@@ -603,6 +606,19 @@ This is a gentle reminder about {0}.⇒{0} के बारे में या�
 Promised date: {0}⇒वादे की तारीख: {0}
 UPI ID: {0}⇒UPI ID: {0}
 Kindly arrange the payment. Thank you.⇒कृपया भुगतान कर दें। धन्यवाद।
+Hindi spelling⇒हिंदी वर्तनी
+Hindi spelling of names⇒नामों की हिंदी
+Correct a name⇒नाम सही करें
+Names typed in English are shown in Hindi. If one is spelled wrong, put it right here once.⇒अंग्रेज़ी में लिखे नाम हिंदी में दिखते हैं। कोई नाम गलत दिखे तो यहां एक बार सही कर दें।
+Name in English⇒अंग्रेज़ी में नाम
+In Hindi⇒हिंदी में
+This spelling is used everywhere in the Hindi app. Leave it empty to go back to the automatic one.⇒पूरे हिंदी ऐप में यही लिखा दिखेगा। खाली छोड़ने पर ऐप खुद लिखेगा।
+Spelling saved⇒नाम सही हो गया
+Write the name in English letters.⇒नाम अंग्रेज़ी अक्षरों में लिखें।
+Write the spelling in Hindi letters.⇒हिंदी अक्षरों में लिखें।
+Write one Hindi word for each English word.⇒हर अंग्रेज़ी शब्द के लिए एक हिंदी शब्द लिखें।
+New date from eCourts: {0}⇒eCourts से नई तारीख: {0}
+Automatic court dates: {0}⇒अपने आप तारीख: {0}
 Language and colours⇒भाषा और रंग
 Language⇒भाषा
 Colours⇒रंग

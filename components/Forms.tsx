@@ -1,8 +1,9 @@
 'use client';
 
+import { inHindi, own } from '@/lib/names';
 import { tr, trn } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
-import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, savePurpose, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
+import { changePin, saveCourt, saveStaffPin, closeHearing, fileLink, renameFile, saveCase, saveHearing, savePurpose, saveSpellings, saveName, savePayment, savePromise, saveUpi } from '@/app/actions';
 import { findNextDate } from '@/lib/ecourts';
 import { addDays, amountText, dayName, fileSize, longDate, niceDate, showMobile, parseAmount, rupees, today, weekday } from '@/lib/format';
 import { important, loadOf } from '@/lib/load';
@@ -62,7 +63,7 @@ export function PromiseSheet({ of, onSaved, ...p }: Omit<Common, 'onDelete'> & {
 
   return (
     <Sheet title={tr('Promised date')} onClose={p.onClose} onSave={save}>
-      <p className="sheet-context">{of.name}</p>
+      <p className="sheet-context">{own(of.name)}</p>
       <PromiseField label={tr('Payment promised on')} value={day} onChange={setDay} />
     </Sheet>
   );
@@ -99,8 +100,8 @@ function ListField({ label, value, options, add, hint, starred = [], onChange }:
         onChange(other ? '' : e.target.value);
       }}>
         <option value="">{tr('Not chosen')}</option>
-        {value && !options.includes(value) && <option value={value}>{value}</option>}
-        {options.map((c) => <option key={c} value={c}>{starred.includes(c) ? `★ ${c}` : c}</option>)}
+        {value && !options.includes(value) && <option value={value}>{own(value)}</option>}
+        {options.map((c) => <option key={c} value={c}>{starred.includes(c) ? `★ ${own(c)}` : own(c)}</option>)}
         <option value={ADD}>{add}</option>
       </select>
     </Field>
@@ -111,6 +112,39 @@ type ListProps = { label: string; value: string; hint?: React.ReactNode; onChang
 
 const CourtField = (p: ListProps) => <ListField {...p} options={useContext(Courts)} add={tr('Add a new court…')} />;
 export const PurposeField = (p: ListProps) => <ListField {...p} options={useContext(Purposes)} starred={useContext(Room).stars} add={tr('Add a new purpose…')} />;
+
+/** Below a name typed in English: how the Hindi app shows it */
+const asHindi = (text: string) => { const hindi = own(text); return hindi !== text && <span lang="hi">{hindi}</span>; };
+
+/** Puts the Hindi spelling of a name right */
+export function SpellingSheet({ word, onClose, onSaved }: { /** '' for a new one */ word: string; onClose: () => void; onSaved: (list: [string, string][]) => void }) {
+  const [name, setName] = useState(word);
+  const [typed, setTyped] = useState<string | null>(null);
+  const hindi = typed ?? inHindi(name);
+  async function save() {
+    const from = name.toLowerCase().split(/[^a-z]+/).filter(Boolean), to = hindi.split(/\s+/).filter(Boolean);
+    if (!from.length) return tr('Write the name in English letters.');
+    if (to.length && to.length !== from.length) return tr('Write one Hindi word for each English word.');
+    try {
+      const r = await saveSpellings(from.map((w, i): [string, string] => [w, to[i] ?? '']));
+      if (!r.ok) return tr(r.error);
+      onSaved(r.spellings);
+      return null;
+    } catch {
+      return tr('Not saved. Check the internet connection and try again.');
+    }
+  }
+  return (
+    <Sheet title={tr('Hindi spelling')} onClose={onClose} onSave={save}>
+      <Field label={tr('Name in English')}>
+        <input lang="en" value={name} readOnly={!!word} onChange={(e) => { setName(e.target.value); setTyped(null); }} maxLength={100} autoFocus={!word} autoComplete="off" autoCapitalize="words" enterKeyHint="next" />
+      </Field>
+      <Field label={tr('In Hindi')} hint={tr('This spelling is used everywhere in the Hindi app. Leave it empty to go back to the automatic one.')}>
+        <input lang="hi" value={hindi} onChange={(e) => setTyped(e.target.value)} maxLength={200} autoFocus={!!word} autoComplete="off" enterKeyHint="done" />
+      </Field>
+    </Sheet>
+  );
+}
 
 /** One purpose of the list in Settings */
 export function PurposeSheet({ purpose, used, send, onClose, onDelete, onSaved }: Common & {
@@ -239,7 +273,7 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
     <Sheet title={item ? tr('Edit case') : tr('New case')} onClose={p.onClose} onSave={save}>
       {finder && <Finder {...finder} own={item?.cnr} start={item ? was[0] : first} onFill={fill} />}
       <div className="parties">
-        <Field label={tr('First party')}>
+        <Field label={tr('First party')} hint={asHindi(first)}>
           <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={97} autoFocus={!item}
             autoComplete="off" autoCapitalize="words" enterKeyHint="next" onKeyDown={(e) => {
               // Enter goes on to the other party instead of saving half a name
@@ -249,7 +283,7 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
             }} />
         </Field>
         <b>V/S</b>
-        <Field label={tr('Second party')}>
+        <Field label={tr('Second party')} hint={asHindi(second)}>
           <input value={second} onChange={(e) => setSecond(e.target.value)} maxLength={97}
             autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
@@ -262,17 +296,17 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
         hint={item && tr('For the court date {0}.', longDate(purposeDay))} />}
       <CourtField label={tr('Court (optional)')} value={court} onChange={setCourt} />
       {!staff && (
-        <Field label={tr('Description (optional)')}>
+        <Field label={tr('Description (optional)')} hint={asHindi(description)}>
           <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
         </Field>
       )}
       {/* Closed for a new case, so adding one stays quick */}
       <details open={showMore} onToggle={(e) => setShowMore(e.currentTarget.open)}>
         <summary>{tr('Client and court details')}</summary>
-        <Field label={tr('Client name')}>
+        <Field label={tr('Client name')} hint={asHindi(clientName)}>
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
-        <Field label={tr('Client mobile')} hint={tr('WhatsApp messages and the printed diary use this number.')}>
+        <Field label={tr('Client mobile')} hint={tr('WhatsApp messages use this number.')}>
           <input type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={30} autoComplete="off" />
         </Field>
         <Field label={tr('Second mobile (optional)')}>
@@ -326,7 +360,7 @@ export function PaymentSheet({ of, item, start, owner, onSaved, ...p }: Common &
 
   return (
     <Sheet title={item ? tr('Edit payment') : tr('Add payment')} onClose={p.onClose} onSave={save}>
-      <p className="sheet-context">{of.name}</p>
+      <p className="sheet-context">{own(of.name)}</p>
       <AmountField label={tr('Amount received')} value={amount} onChange={setAmount} autoFocus={!item}>
         {due > 0 && typed !== due && extra < 0 && (
           <button type="button" className="chip" onClick={() => setAmount(amountText(due))}>{tr('Full pending {0}', rupees(due))}
@@ -401,7 +435,7 @@ export function NextForm({ cases, of, item, send, onSaved }: Pick<Common, 'send'
   }
 
   return (
-    <form className="next-form" data-typed={next || purpose ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={tr('Next date: {0}', of.name)}>
+    <form className="next-form" data-typed={next || purpose ? '' : undefined} onSubmit={submit} onInput={() => setError('')} noValidate aria-label={tr('Next date: {0}', own(of.name))}>
       <Field label={tr('Next date')}>
         <input type="date" value={next} min={addDays(item.date, 1)} onChange={(e) => setNext(e.target.value)} />
       </Field>
@@ -440,7 +474,7 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
   return (
     <Sheet title={item ? tr('Edit court date') : tr('New court date')} onClose={p.onClose} onSave={save}>
       {of ? (
-        <p className="sheet-context">{of.name}</p>
+        <p className="sheet-context">{own(of.name)}</p>
       ) : (
         <Field label={tr('Case')}>
           <select value={caseId} onChange={(e) => {
@@ -449,7 +483,7 @@ export function HearingSheet({ cases, of, item, day, onSaved, ...p }: Common & {
             setCourt(cases.find((c) => c.id === id)?.court ?? '');
           }}>
             <option value={0}>{tr('Choose a case')}</option>
-            {cases.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {cases.map((c) => <option key={c.id} value={c.id}>{own(c.name)}</option>)}
           </select>
         </Field>
       )}
@@ -504,7 +538,7 @@ export function CloseSheet({ cases, of, item, onSaved, ...p }: Omit<Common, 'onD
 
   return (
     <Sheet title={tr('After court')} onClose={p.onClose} onSave={save}>
-      <p className="sheet-context">{of.name}<small>{longDate(item.date)}{item.purpose && ` · ${item.purpose}`}</small></p>
+      <p className="sheet-context">{own(of.name)}<small>{longDate(item.date)}{item.purpose && ` · ${own(item.purpose)}`}</small></p>
       <Field label={tr('What happened (optional)')}>
         <textarea rows={2} value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={2000} />
       </Field>
@@ -641,7 +675,7 @@ export function CollectSheet({ of, upi, name, onClose, onReceived }: {
   return (
     <Sheet title={tr('UPI payment')} saveLabel="Received" onClose={onClose}
       onSave={async () => { if (!value) return tr('Enter the amount.'); onReceived(value); return null; }}>
-      <p className="sheet-context">{of.name}</p>
+      <p className="sheet-context">{own(of.name)}</p>
       <AmountField label={tr('Amount')} value={amount} onChange={setAmount}>
         {value > 100000 && <span className="warn">{tr('Many banks allow only ₹1 lakh at a time by UPI')}</span>}
       </AmountField>
@@ -689,7 +723,7 @@ export function FileSheet({ file, onSaved, ...p }: Common & { file: CaseFile; on
       <Field label={tr('Name')} hint={tr('{0} · Added {1}', fileSize(file.size), niceDate(file.date))}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" enterKeyHint="done" />
       </Field>
-      {preview && <img className="preview" src={preview} alt={file.name} />}
+      {preview && <img className="preview" src={preview} alt={own(file.name)} />}
       {failed ? <p className="warn">{tr('Could not load the file. Check the internet connection and open it again.')}</p> : !blob && <p className="words">{tr('Loading…')}</p>}
       {link && (
         <div className="pair">

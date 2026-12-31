@@ -1,5 +1,6 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext, useState } from 'react';
 import { addDays, longDate, niceDate, promiseWhen, today } from '@/lib/format';
@@ -48,8 +49,8 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
   const on = [f.court, f.when, f.money].filter(Boolean).length;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = cases.filter((c) => {
-    const text = `${c.no || ''} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.caseNo} ${c.cnr} ${c.court}`.toLowerCase();
-    return inText(words, text) && inCourt(c.court, f.court) && inTime(c) && inMoney(c);
+    const text = `${c.no || ''} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.caseNo} ${c.cnr} ${c.court}`;
+    return inText(words, `${text} ${own(text)}`.toLowerCase()) && inCourt(c.court, f.court) && inTime(c) && inMoney(c);
   });
   if (f.sort) shown.sort(orders[f.sort]);
 
@@ -100,15 +101,15 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
             <button onClick={() => onOpen(c.id)}>
               {!!c.no && <span className="serial"><span className="sr">{tr('Serial no.')}{' '}</span>{c.no}</span>}
               <span className="entry">
-                <strong>{c.name}</strong>
-                <small>{niceDate(c.date)}{c.description && ` · ${c.description}`}</small>
-                {(c.court || nextDate(c, now)) && <small>{[c.court, nextDate(c, now) && tr('Next {0}', longDate(nextDate(c, now)))].filter(Boolean).join(' · ')}</small>}
+                <strong>{own(c.name)}</strong>
+                <small>{niceDate(c.date)}{c.description && ` · ${own(c.description)}`}</small>
+                {(c.court || nextDate(c, now)) && <small>{[own(c.court), nextDate(c, now) && tr('Next {0}', longDate(nextDate(c, now)))].filter(Boolean).join(' · ')}</small>}
                 {c.promised && c.pending > 0 && (
                   <small className={c.promised < today() ? 'warn' : undefined}>
                     {c.promised < today() ? tr('Promised payment {0}', promiseWhen(c.promised, today())) : tr('Promised {0}', niceDate(c.promised))}
                   </small>
                 )}
-                {staff ? <small>{[c.caseNo, c.clientName].filter(Boolean).join(' · ')}</small> : <span className="figures">
+                {staff ? <small>{[c.caseNo, own(c.clientName)].filter(Boolean).join(' · ')}</small> : <span className="figures">
                   {c.total ? <span><small>{tr('Total')}</small><Money value={c.total} /></span> : <span className="enter">{tr('Enter the amount')}</span>}
                   {(!!c.total || c.received > 0) && <span className={c.received ? 'got' : undefined}><small>{tr('Received')}</small><Money value={c.received} /></span>}
                   {!c.total ? null : c.pending > 0 ? (

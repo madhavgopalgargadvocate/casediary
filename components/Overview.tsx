@@ -1,5 +1,6 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr, trn } from '@/lib/i18n';
 import { useContext, useState } from 'react';
 import { addDays, daysBetween, inWords, lastMonths, monthName, niceDate, promiseWhen, rupees, shortRupees, today } from '@/lib/format';
@@ -29,10 +30,10 @@ function CaseRows({ cases, owner, upi, onOpen, line }: {
       {cases.map((c) => (
         <li key={c.id}>
           <button onClick={() => onOpen(c.id)}>
-            <span><b>{c.name}</b>{line(c)}<Money value={c.pending} /></span>
+            <span><b>{own(c.name)}</b>{line(c)}<Money value={c.pending} /></span>
           </button>
           <a className="chip" href={reminderLink(c, owner, upi)} target="_blank" rel="noreferrer"
-            aria-label={tr('Remind about {0} on WhatsApp', c.name)}>
+            aria-label={tr('Remind about {0} on WhatsApp', own(c.name))}>
             <Icon name="chat" size={18} />{tr('Remind')}
           </a>
         </li>
@@ -101,7 +102,7 @@ export function Overview({ cases: all, court: picking, onCourt, owner, upi, onOp
             {blank.map((c) => (
               <li key={c.id}>
                 <button onClick={() => onOpen(c.id)}>
-                  <span><b>{c.name}</b><small>{niceDate(c.date)}</small></span>
+                  <span><b>{own(c.name)}</b><small>{niceDate(c.date)}</small></span>
                   <span className="enter">{tr('Enter the amount')}</span>
                 </button>
               </li>
@@ -164,7 +165,7 @@ export function Overview({ cases: all, court: picking, onCourt, owner, upi, onOp
             {payments.slice(0, 5).map((p) => (
               <li key={p.id}>
                 <button onClick={() => onOpen(p.caseId)}>
-                  <span><b>{p.name}</b><small>{niceDate(p.date)}{p.note && ` · ${p.note}`}</small></span>
+                  <span><b>{own(p.name)}</b><small>{niceDate(p.date)}{p.note && ` · ${own(p.note)}`}</small></span>
                   <span className="got"><Money value={p.amount} /></span>
                 </button>
               </li>

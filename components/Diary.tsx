@@ -1,5 +1,6 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { addDays, fullDate, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
@@ -83,14 +84,14 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
     <li key={h.id}>
       <button onClick={() => onOpen(c.id)}>
         <span>
-          <b>{c.name}</b>
+          <b>{own(c.name)}</b>
           <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>
-          <small>{[h.court, isStar(stars, h.purpose) ? `★ ${h.purpose}` : h.purpose].filter(Boolean).join(' · ')}</small>
+          <small>{[own(h.court), isStar(stars, h.purpose) ? `★ ${own(h.purpose)}` : own(h.purpose)].filter(Boolean).join(' · ')}</small>
           {h.source === 'ecourts' && <small>{tr('From eCourts')}</small>}
         </span>
         {h.date > now && <span className="end"><Icon name="forward" size={18} /></span>}
       </button>
-      {h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', c.name)}>{tr('After court')}</button>}
+      {h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', own(c.name))}>{tr('After court')}</button>}
       {h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
     </li>
     );
@@ -119,7 +120,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
           {todays.length ? tr('{0} in court', todays.length) : tr('No court')}
         </p>
         <p className="soft">
-          {next ? tr('Next: {0}, {1}', next.c.name, promiseWhen(next.h.date, now).toLowerCase()) : tr('No later date is entered.')}
+          {next ? tr('Next: {0}, {1}', own(next.c.name), promiseWhen(next.h.date, now).toLowerCase()) : tr('No later date is entered.')}
         </p>
       </section>
 

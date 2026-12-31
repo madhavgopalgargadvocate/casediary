@@ -1,4 +1,5 @@
 import { tr } from './i18n.ts';
+import { own } from './names.ts';
 import { longDate, niceDate, rupees } from './format';
 import type { Case, Hearing } from './types';
 
@@ -10,17 +11,17 @@ export function receiptLink(c: Case, p: { amount: number; date: string; note: st
   return link([
     tr('*Payment received*'),
     tr('{0} on {1}', rupees(p.amount), niceDate(p.date)),
-    ...(p.note ? [p.note] : []),
-    tr('For: {0}', c.name),
+    ...(p.note ? [own(p.note)] : []),
+    tr('For: {0}', own(c.name)),
     ...(c.total ? [pending > 0 ? tr('Pending: {0}', rupees(pending)) : tr('Nothing is pending. Thank you.')] : []),
-    ...(owner ? ['', owner] : []),
+    ...(owner ? ['', own(owner)] : []),
   ], c.mobile);
 }
 
 /** Opens WhatsApp with the full statement. He picks the contact and presses send himself. */
 export function statementLink(c: Case) {
   return link([
-    `*${c.name}*`,
+    `*${own(c.name)}*`,
     tr('Date: {0}', niceDate(c.date)),
     ...(c.total ? [tr('Total: {0}', rupees(c.total))] : []),
     '',
@@ -36,10 +37,10 @@ export function statementLink(c: Case) {
 export function hearingLink(c: Case, h: Hearing, owner: string) {
   return link([
     tr('Hello,'),
-    tr('The next court date in {0} is *{1}*.', c.name, longDate(h.date)),
-    ...(h.court ? [tr('Court: {0}', h.court)] : []),
-    ...(h.purpose ? [tr('For: {0}', h.purpose)] : []),
-    ...(owner ? ['', owner] : []),
+    tr('The next court date in {0} is *{1}*.', own(c.name), longDate(h.date)),
+    ...(h.court ? [tr('Court: {0}', own(h.court))] : []),
+    ...(h.purpose ? [tr('For: {0}', own(h.purpose))] : []),
+    ...(owner ? ['', own(owner)] : []),
   ], c.mobile);
 }
 
@@ -47,14 +48,14 @@ export function hearingLink(c: Case, h: Hearing, owner: string) {
 export function dayListLink(day: string, list: { c: Case; h: Hearing }[]) {
   return link([
     tr('*Court list, {0}*', longDate(day)),
-    ...list.flatMap(({ c, h }, i) => ['', `${i + 1}. *${c.name}*`, ...[h.court, h.purpose].filter(Boolean)]),
+    ...list.flatMap(({ c, h }, i) => ['', `${i + 1}. *${own(c.name)}*`, ...[h.court, h.purpose].filter(Boolean).map(own)]),
   ]);
 }
 
 export function reminderLink(c: Case, owner: string, upi: string) {
   return link([
     tr('Hello,'),
-    tr('This is a gentle reminder about {0}.', c.name),
+    tr('This is a gentle reminder about {0}.', own(c.name)),
     '',
     tr('Total: {0}', rupees(c.total)),
     tr('Received: {0}', rupees(c.received)),
@@ -63,6 +64,6 @@ export function reminderLink(c: Case, owner: string, upi: string) {
     '',
     ...(upi ? [tr('UPI ID: {0}', upi)] : []),
     tr('Kindly arrange the payment. Thank you.'),
-    ...(owner ? [owner] : []),
+    ...(owner ? [own(owner)] : []),
   ], c.mobile);
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext, useState } from 'react';
 import { ECOURTS_SITE, smsLink } from '@/lib/ecourts';
@@ -40,8 +41,8 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
   return (
     <>
       <section className="hero">
-        <h1>{c.name}</h1>
-        <p className="soft">{!!c.no && tr('No. {0} · ', c.no)}{niceDate(c.date)}{c.court && ` · ${c.court}`}</p>
+        <h1>{own(c.name)}</h1>
+        <p className="soft">{!!c.no && tr('No. {0} · ', c.no)}{niceDate(c.date)}{c.court && ` · ${own(c.court)}`}</p>
         {!staff && !c.total && (
           <>
             <button className="button enter" onClick={on.onEdit}>{tr('Enter the amount')}</button>
@@ -97,7 +98,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
               {(c.clientName || c.mobile) && (
                 <li>
                   <button onClick={on.onEditDetails}>
-                    <span><b>{c.clientName || tr('Client')}</b>{mobiles.length < 2 && <small>{showMobile(c.mobile) || tr('Mobile not added')}</small>}</span>
+                    <span><b>{own(c.clientName) || tr('Client')}</b>{mobiles.length < 2 && <small>{showMobile(c.mobile) || tr('Mobile not added')}</small>}</span>
                     <span className="end"><Icon name="edit" size={18} /></span>
                   </button>
                   {mobiles.map((m) => (
@@ -153,7 +154,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
       {c.description && (
         <section className="block">
           <h2>{tr('Description')}</h2>
-          <p className="description">{c.description}</p>
+          <p className="description">{own(c.description)}</p>
         </section>
       )}
       {!staff && <section className="block">
@@ -166,7 +167,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
             {c.payments.map((p) => (
               <li key={p.id}>
                 <button onClick={() => on.onEditPayment(p)}>
-                  <span><b>{niceDate(p.date)}</b><small>{p.note}</small></span>
+                  <span><b>{niceDate(p.date)}</b><small>{own(p.note)}</small></span>
                   <span className="end"><span className="got"><Money value={p.amount} /></span><Icon name="edit" size={18} /></span>
                 </button>
               </li>
@@ -189,9 +190,9 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
                 <button onClick={() => on.onEditHearing(h)}>
                   <span>
                     <b>{longDate(h.date)}</b>
-                    <small>{[h.court, h.purpose].filter(Boolean).join(' · ')}</small>
+                    <small>{[h.court, h.purpose].filter(Boolean).map(own).join(' · ')}</small>
                     {h.source === 'ecourts' && <small>{tr('From eCourts')}</small>}
-                    {h.outcome && <small className="outcome">{h.outcome}</small>}
+                    {h.outcome && <small className="outcome">{own(h.outcome)}</small>}
                   </span>
                   <span className="end">
                     {!h.closed && <span className={h.date < now ? 'warn' : 'when'}>{h.date < now ? tr('Not updated') : promiseWhen(h.date, now)}</span>}
@@ -234,7 +235,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
             {c.files.map((f) => (
               <li key={f.id}>
                 <button onClick={() => on.onOpenFile(f)}>
-                  <span><b>{f.name}</b><small>{f.type === 'image/jpeg' ? tr('Photo') : tr('PDF')} · {niceDate(f.date)} · {fileSize(f.size)}</small></span>
+                  <span><b>{own(f.name)}</b><small>{f.type === 'image/jpeg' ? tr('Photo') : tr('PDF')} · {niceDate(f.date)} · {fileSize(f.size)}</small></span>
                   <span className="end"><Icon name="forward" size={18} /></span>
                 </button>
               </li>

@@ -1,17 +1,19 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { setLang, tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, starPurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
 import type { Case, CaseFile, Hearing, Kind, Payment, Result, Role } from '@/lib/types';
+import { setSpellings } from '@/lib/names';
 import { important, overfills } from '@/lib/load';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
 import { prepareFile } from '@/lib/compress';
 import { receiptLink } from '@/lib/share';
-import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, PurposeSheet, StaffPinSheet, UpiSheet } from './Forms';
+import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingSheet, NameSheet, newKey, PaymentSheet, PinSheet, PromiseSheet, PurposeSheet, SpellingSheet, StaffPinSheet, UpiSheet } from './Forms';
 import { ImportSheet } from './ImportSheet';
 import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
@@ -29,6 +31,7 @@ type Open =
   | { sheet: 'collect'; of: Case }
   | { sheet: 'court'; court: string | null }
   | { sheet: 'purpose'; purpose: string | null }
+  | { sheet: 'spelling'; word: string }
   | { sheet: 'import' }
   | { sheet: 'upi' }
   | { sheet: 'name' }
@@ -51,21 +54,25 @@ const greeting = () => {
   return h < 12 ? tr('Good morning') : h < 17 ? tr('Good afternoon') : tr('Good evening');
 };
 
-export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, initialStars, profile, alertKey, version }: {
+export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialPurposes, initialStars, profile, alertKey, version }: {
   lang: Lang;
   theme: Theme;
+  initialSpellings: [string, string][];
   initial: Case[];
   initialCourts: string[];
   initialPurposes: string[];
   initialStars: string[];
-  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean };
+  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean };
   alertKey: string;
   /** Changes with every update of the app */
   version: string;
 }) {
   setLang(lang);
+  const [spellings, setSpellingList] = useState(initialSpellings);
+  setSpellings(spellings);
   const [allCases, setCases] = useState(initial);
   const [showSerial, setShowSerial] = useState(profile.showSerial);
+  const [showRulings, setShowRulings] = useState(profile.showRulings);
   // Without its number a case looks as it does for staff, on every screen and in the search
   const cases = useMemo(() => (showSerial ? allCases : allCases.map((c) => ({ ...c, no: 0 }))), [allCases, showSerial]);
   const [courts, setCourts] = useState(initialCourts);
@@ -89,7 +96,7 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
   const [search, setSearch] = useState(useSearchParams().toString());
   const params = new URLSearchParams(search);
   const asked = params.get('tab') ?? '';
-  const tab: Tab = Object.hasOwn(TABS, asked) && !(staff && asked === 'overview') ? (asked as Tab) : 'cases';
+  const tab: Tab = Object.hasOwn(TABS, asked) && !(staff && asked === 'overview') && (showRulings || asked !== 'rulings') ? (asked as Tab) : 'cases';
   const current = cases.find((c) => c.id === Number(params.get('case')));
   const reading = !current && tab === 'rulings' ? Number(params.get('doc')) || 0 : 0;
   const [rulingsChanged, setRulingsChanged] = useState(0);
@@ -190,13 +197,13 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
       onYes: () => remove(kind, id),
       ...(kind === 'case'
         ? {
-            title: tr('Delete {0}?', c?.name),
+            title: tr('Delete {0}?', own(c?.name ?? '')),
             text: `${tr('This also removes its payments ({0}), court dates ({1}) and files ({2}).', c?.payments.length, c?.hearings.length, c?.files.length)} ${back}`,
           }
         : p
           ? { title: tr('Delete this payment?'), text: `${tr('{0} received on {1}.', hidden ? tr('The payment') : rupees(p.amount), niceDate(p.date))} ${back}` }
           : f
-            ? { title: tr('Delete {0}?', f.name), text: tr('You can bring it back from Settings for 30 days. After that it is erased.') }
+            ? { title: tr('Delete {0}?', own(f.name)), text: tr('You can bring it back from Settings for 30 days. After that it is erased.') }
           : { title: tr('Delete this court date?'), text: `${h ? longDate(h.date) : ''}. ${back}` }),
     });
   }
@@ -225,7 +232,7 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
   const askRoom: React.ContextType<typeof Room>['ask'] = (day, purpose, old) => {
     if (day < today() || !overfills(cases, stars, day, purpose, old)) return Promise.resolve(true);
     const there = important(cases, stars, day, old?.id);
-    const names = there.slice(0, 5).map((e) => e.c.name).join(', ');
+    const names = there.slice(0, 5).map((e) => own(e.c.name)).join(', ');
     return new Promise((answer) => {
       const end = (yes: boolean) => () => { setAsk(null); answer(yes); };
       setAsk({
@@ -239,7 +246,7 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
   };
 
   async function star(purpose: string, on: boolean) {
-    const problem = await send(() => starPurpose(purpose, on), () => say(on ? tr('{0} is marked important', purpose) : tr('{0} is not marked now', purpose)));
+    const problem = await send(() => starPurpose(purpose, on), () => say(on ? tr('{0} is marked important', own(purpose)) : tr('{0} is not marked now', own(purpose))));
     if (problem) say(problem);
   }
 
@@ -303,7 +310,7 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
           <button className="text-button" onClick={closeCase}><Icon name="back" />{tr(TABS[tab])}</button>
         ) : (
           <div>
-            <p suppressHydrationWarning>{greeting()}{staff ? tr(', Staff') : owner && `, ${owner.split(' ')[0]}`}</p>
+            <p suppressHydrationWarning>{greeting()}{staff ? tr(', Staff') : owner && `, ${own(owner.split(' ')[0])}`}</p>
             <h1>{tr(TABS[tab])}</h1>
           </div>
         )}
@@ -349,9 +356,9 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
             onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
         ) : tab === 'rulings' ? (
           <Rulings doc={reading} at={params.has('at') ? Number(params.get('at')) : null} changed={rulingsChanged} say={say} onRead={read} onAsk={setAsk} onAsked={() => setAsk(null)}
-            onDelete={(file) => setAsk({ title: tr('Delete {0}?', file.name), text: tr('You can bring it back from Settings.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
+            onDelete={(file) => setAsk({ title: tr('Delete {0}?', own(file.name)), text: tr('You can bring it back from Settings.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
         ) : tab === 'settings' ? (
-          <Settings lang={lang} theme={theme} showSerial={showSerial} onShowSerial={setShowSerial} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings spellings={spellings} onSpelling={(word) => setOpen({ sheet: 'spelling', word })} lang={lang} theme={theme} showSerial={showSerial} onShowSerial={setShowSerial} showRulings={showRulings} onShowRulings={setShowRulings} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -360,7 +367,7 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
       </main>
 
         {/* Inside a case a phone hides this. A laptop keeps it at the side. */}
-        <nav className={`tabbar${staff ? ' staff' : ''}${current || reading ? ' in-case' : ''}`} aria-label={tr('Main')}>
+        <nav className={`tabbar${staff ? ' staff' : showRulings ? '' : ' no-rulings'}${current || reading ? ' in-case' : ''}`} aria-label={tr('Main')}>
           <button aria-current={tab === 'cases' ? 'page' : undefined} onClick={() => showTab('cases')}>
             <Icon name="cases" />{tr('Cases')}
           </button>
@@ -368,9 +375,9 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
             <Icon name="diary" />{tr('Diary')}
           </button>
           <button className="add" onClick={add} aria-label={tab === 'rulings' ? tr('Add Word file') : tab === 'diary' && cases.length ? tr('New court date') : tr('New case')}><Icon name="plus" size={28} /></button>
-          <button aria-current={tab === 'rulings' ? 'page' : undefined} onClick={() => showTab('rulings')}>
+          {showRulings && <button aria-current={tab === 'rulings' ? 'page' : undefined} onClick={() => showTab('rulings')}>
             <Icon name="book" />{tr('Rulings')}
-          </button>
+          </button>}
           {!staff && <button aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => showTab('overview')}>
             <Icon name="overview" />{tr('Overview')}
           </button>}
@@ -438,6 +445,9 @@ export function Ledger({ lang, theme, initial, initialCourts, initialPurposes, i
         <PurposeSheet purpose={open.purpose} used={open.purpose ? datesFor(cases, open.purpose) : 0} send={send} onClose={close}
           onDelete={() => open.purpose && dropPurpose(open.purpose)}
           onSaved={() => { close(); say(tr('Purpose saved')); }} />
+      )}
+      {open?.sheet === 'spelling' && (
+        <SpellingSheet word={open.word} onClose={close} onSaved={(list) => { setSpellingList(list); close(); say(tr('Spelling saved')); }} />
       )}
       {open?.sheet === 'import' && (
         <ImportSheet cases={cases} owner={owner} canFind={autoCheck !== null} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />

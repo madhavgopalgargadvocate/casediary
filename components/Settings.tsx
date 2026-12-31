@@ -1,8 +1,9 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
-import { endOtherSessions, logout, saveLook, setAutoCheck, setDeleted, setShowSerial, settingsInfo, staffAccess } from '@/app/actions';
+import { endOtherSessions, logout, saveLook, setAutoCheck, setDeleted, setShown, settingsInfo, staffAccess } from '@/app/actions';
 import { fileSize, niceDate, rupees } from '@/lib/format';
 import { FULL, NEARLY } from '@/lib/load';
 import type { Case, Deleted, Result } from '@/lib/types';
@@ -66,11 +67,33 @@ function Look({ lang, theme, say }: { lang: Lang; theme: Theme; say: (text: stri
   );
 }
 
-export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+/** Only in the Hindi app: the spellings put right by hand */
+function Spellings({ list, onOpen }: { list: [string, string][]; onOpen: (word: string) => void }) {
+  return (
+    <section className="block">
+      <div className="heading">
+        <h2>{tr('Hindi spelling of names')}</h2>
+        <button className="chip" onClick={() => onOpen('')}><Icon name="plus" size={18} />{tr('Correct a name')}</button>
+      </div>
+      <p className="soft">{tr('Names typed in English are shown in Hindi. If one is spelled wrong, put it right here once.')}</p>
+      {list.length > 0 && (
+        <ul className="rows">
+          {list.map(([word, hindi]) => <li key={word}><button onClick={() => onOpen(word)}><span><b>{hindi}</b><small lang="en">{word}</small></span><Icon name="edit" size={18} /></button></li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function Settings({ spellings, onSpelling, lang, theme, showSerial, onShowSerial, showRulings, onShowRulings, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
   lang: Lang;
   theme: Theme;
+  spellings: [string, string][];
+  onSpelling: (word: string) => void;
   showSerial: boolean;
   onShowSerial: (on: boolean) => void;
+  showRulings: boolean;
+  onShowRulings: (on: boolean) => void;
   cases: Case[];
   /** Opens one court of the list, or a new one */
   onCourt: (court: string | null) => void;
@@ -97,7 +120,7 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
   const { stars } = useContext(Room);
   const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
-  const deleted = info?.deleted;
+  const deleted = info?.deleted.filter((d) => showRulings || d.kind !== 'ruling');
   const [failed, setFailed] = useState(false);
   const load = () => settingsInfo().then((i) => i && setInfo(i), () => setFailed(true));
   useEffect(() => { if (!staff) load(); }, [staff]);
@@ -118,11 +141,12 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
     }
   }
 
-  async function switchSerial() {
+  async function show(what: 'serial' | 'rulings', on: boolean) {
     try {
-      await setShowSerial(!showSerial);
-      onShowSerial(!showSerial);
-      say(showSerial ? tr('Serial numbers are hidden') : tr('Serial numbers are shown'));
+      await setShown(what, on);
+      if (what === 'serial') onShowSerial(on);
+      else onShowRulings(on);
+      say(what === 'serial' ? (on ? tr('Serial numbers are shown') : tr('Serial numbers are hidden')) : on ? tr('Rulings are shown') : tr('Rulings are hidden'));
     } catch {
       say(tr('Not saved. Check the internet connection.'));
     }
@@ -199,6 +223,7 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
           <p className="soft">{tr('You can add and update cases, court dates and papers.')}</p>
         </section>
         <Look lang={lang} theme={theme} say={say} />
+        {lang === 'hi' && <Spellings list={spellings} onOpen={onSpelling} />}
         {logOut}
       </div>
     );
@@ -208,22 +233,31 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
       <section className="block">
         <h2>{tr('You')}</h2>
         <ul className="rows">
-          <li><button onClick={() => onOpen('name')}><span><b>{tr('Name')}</b><small>{owner || tr('Not set')}</small></span><Icon name="edit" size={18} /></button></li>
+          <li><button onClick={() => onOpen('name')}><span><b>{tr('Name')}</b><small>{own(owner) || tr('Not set')}</small></span><Icon name="edit" size={18} /></button></li>
           <li><button onClick={() => onOpen('upi')}><span><b>UPI ID</b><small>{upi || tr('Add it to show a payment QR code')}</small></span><Icon name="edit" size={18} /></button></li>
         </ul>
       </section>
 
       <Look lang={lang} theme={theme} say={say} />
 
+      {lang === 'hi' && <Spellings list={spellings} onOpen={onSpelling} />}
+
       <section className="block">
-        <h2>{tr('Serial numbers')}</h2>
+        <h2>{tr('Show or hide')}</h2>
         <ul className="rows split">
           <li>
             <div className="info">
               <b>{showSerial ? tr('Serial numbers are shown') : tr('Serial numbers are hidden')}</b>
               <small>{tr('The number beside each case. Staff never see it.')}</small>
             </div>
-            <button className="chip" id="serial-switch" onClick={switchSerial}>{showSerial ? tr('Hide') : tr('Show')}</button>
+            <button className="chip" id="serial-switch" onClick={() => show('serial', !showSerial)}>{showSerial ? tr('Hide') : tr('Show')}</button>
+          </li>
+          <li>
+            <div className="info">
+              <b>{showRulings ? tr('Rulings are shown') : tr('Rulings are hidden')}</b>
+              <small>{tr('The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.')}</small>
+            </div>
+            <button className="chip" id="rulings-switch" onClick={() => show('rulings', !showRulings)}>{showRulings ? tr('Hide') : tr('Show')}</button>
           </li>
         </ul>
       </section>
@@ -237,7 +271,7 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
           <ul className="rows">
             {courts.map((c) => {
               const n = usedBy(cases, c);
-              return <li key={c}><button onClick={() => onCourt(c)}><span><b>{c}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
+              return <li key={c}><button onClick={() => onCourt(c)}><span><b>{own(c)}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
             })}
           </ul>
         ) : (
@@ -255,8 +289,8 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
           <ul className="rows split">
             {purposes.map((p) => {
               const n = datesFor(cases, p);
-              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{p}</b>{n > 0 && <small>{trn(n, '{0} court date', '{0} court dates')}</small>}</span><Icon name="edit" size={18} /></button>
-                <button className="chip star" aria-pressed={stars.includes(p)} aria-label={tr('{0} is important', p)} onClick={() => onStar(p, !stars.includes(p))}><Icon name="star" size={20} /></button></li>;
+              return <li key={p}><button onClick={() => onPurpose(p)}><span><b>{own(p)}</b>{n > 0 && <small>{trn(n, '{0} court date', '{0} court dates')}</small>}</span><Icon name="edit" size={18} /></button>
+                <button className="chip star" aria-pressed={stars.includes(p)} aria-label={tr('{0} is important', own(p))} onClick={() => onStar(p, !stars.includes(p))}><Icon name="star" size={20} /></button></li>;
             })}
           </ul>
         ) : (
@@ -339,8 +373,8 @@ export function Settings({ lang, theme, showSerial, onShowSerial, cases, onCourt
           <ul className="rows split">
             {deleted.map((d) => (
               <li key={d.kind + d.id}>
-                <div className="info"><b>{d.title}</b><small>{[tr(NAMES[d.kind]), niceDate(d.date), !!d.amount && rupees(d.amount)].filter(Boolean).join(' · ')}</small></div>
-                <button className="chip" onClick={() => restore(d)} aria-label={tr('Restore {0}', d.title)}>{tr('Restore')}</button>
+                <div className="info"><b>{own(d.title)}</b><small>{[tr(NAMES[d.kind]), niceDate(d.date), !!d.amount && rupees(d.amount)].filter(Boolean).join(' · ')}</small></div>
+                <button className="chip" onClick={() => restore(d)} aria-label={tr('Restore {0}', own(d.title))}>{tr('Restore')}</button>
               </li>
             ))}
           </ul>

@@ -1,3 +1,4 @@
+import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext } from 'react';
 import { Courts } from './ui';
@@ -19,7 +20,7 @@ export function Pick({ label, value, options, onChange }: {
 /** '' for every court, '-' for no court yet, or a court's name */
 export function CourtPick({ value, onChange }: { value: string; onChange: (court: string) => void }) {
   const courts = useContext(Courts);
-  return <Pick label={tr('Court')} value={value} onChange={onChange} options={[['', tr('All courts')], ...courts.map((c): [string, string] => [c, c]), ['-', tr('Court not entered')]]} />;
+  return <Pick label={tr('Court')} value={value} onChange={onChange} options={[['', tr('All courts')], ...courts.map((c): [string, string] => [c, own(c)]), ['-', tr('Court not entered')]]} />;
 }
 
 /** A court that was renamed or removed no longer filters anything. */

@@ -1,6 +1,7 @@
 'use client';
 
-import { useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { own } from '@/lib/names';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Unit } from '@/lib/find';
 import { niceDate } from '@/lib/format';
 import { getLang, tr, trn } from '@/lib/i18n';
@@ -8,7 +9,7 @@ import { copyText, Library, marks, pack, read, type Block, type Book, type Hit }
 import type { RulingFile } from '@/lib/types';
 import { newKey } from './Forms';
 import { Mic } from './Mic';
-import { Icon, Staff } from './ui';
+import { Icon } from './ui';
 
 // Kept while the app is open, so going to another tab and back loses nothing.
 let files: RulingFile[] | null = null;
@@ -87,7 +88,6 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
   onAsk: (ask: { title: string; text: string; action: string; onYes: () => void }) => void;
   onAsked: () => void;
 }) {
-  const staff = useContext(Staff);
   const [, redraw] = useState(0);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState('');
@@ -135,7 +135,7 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
 
   function add(file: File) {
     const name = file.name.replace(/\.(docx?|dotx?)$/i, '').trim().slice(0, 120).replace(/^[a-z]/, (l) => l.toUpperCase()) || 'Word';
-    const same = !staff && files?.find((f) => f.name.toLowerCase() === name.toLowerCase());
+    const same = files?.find((f) => f.name.toLowerCase() === name.toLowerCase());
     if (!same) return send(file, name, 0);
     onAsk({
       title: tr('Replace {0}?', name),
@@ -163,7 +163,7 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
   const book = doc ? shown.books.find((b) => b.id === doc) : undefined;
   if (book)
     return <div className="rulings">{picker}<Reader key={book.id} book={book} at={at} first={asked} onRead={onRead}
-      onDelete={staff ? undefined : () => onDelete(files!.find((f) => f.id === book.id)!)} /></div>;
+      onDelete={() => onDelete(files!.find((f) => f.id === book.id)!)} /></div>;
 
   if (!files.length)
     return (
@@ -191,7 +191,7 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
       {files.length > 1 && searching && (
         <div className="chips" role="group" aria-label={tr('Your Word files')}>
           <button className="chip" aria-pressed={!chosen} onClick={() => setOnly(0)}>{tr('All files')}</button>
-          {files.map((f) => <button key={f.id} className="chip" aria-pressed={chosen === f.id} onClick={() => setOnly(f.id)}>{f.name}</button>)}
+          {files.map((f) => <button key={f.id} className="chip" aria-pressed={chosen === f.id} onClick={() => setOnly(f.id)}>{own(f.name)}</button>)}
         </div>
       )}
       {searching ? (
@@ -212,7 +212,7 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
                   return (
                     <li key={`${l.book.id}-${list}`}><button onClick={() => open(l)}>
                       <span><Marked text={listName(l.book, list)} units={result.units} loose={result.loose} /></span>
-                      <small>{trn(l.book.lists[list].entries, '{0} ruling', '{0} rulings')} · {l.book.name}</small>
+                      <small>{trn(l.book.lists[list].entries, '{0} ruling', '{0} rulings')} · {own(l.book.name)}</small>
                     </button></li>
                   );
                 })}
@@ -227,7 +227,7 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
           <h2>{tr('Your Word files')}</h2>
           <ul className="files">
             {files.map((f) => (
-              <li key={f.id}><button onClick={() => onRead(f.id)}><Icon name="book" /><span><b>{f.name}</b><small>{trn(f.entries, '{0} ruling', '{0} rulings')} · {niceDate(f.date)}</small></span></button></li>
+              <li key={f.id}><button onClick={() => onRead(f.id)}><Icon name="book" /><span><b>{own(f.name)}</b><small>{trn(f.entries, '{0} ruling', '{0} rulings')} · {niceDate(f.date)}</small></span></button></li>
             ))}
           </ul>
           <button className="button quiet" disabled={!!busy} onClick={() => pick.current?.click()}>{busy || tr('Add Word file')}</button>
@@ -248,7 +248,7 @@ function Topics({ title, words, onPick }: { title: string; words: string[]; onPi
 
 function HitCard({ hit, units, loose, say, onOpen, onUsed }: { hit: Hit; units: Unit[]; loose: boolean; say: (text: string) => void; onOpen: () => void; onUsed: () => void }) {
   const block = hit.book.blocks[hit.block];
-  const where = [listName(hit.book, block.list), hit.book.name].filter(Boolean).join(' · ');
+  const where = [listName(hit.book, block.list), own(hit.book.name)].filter(Boolean).join(' · ');
   return (
     <li>
       <button className="ruling" onClick={onOpen}><Lines block={block} units={units} loose={loose} /></button>
@@ -263,7 +263,7 @@ function HitCard({ hit, units, loose, say, onOpen, onUsed }: { hit: Hit; units: 
 }
 
 /** One list of a file at a time, as in Word, with its own search and arrows to the next place */
-function Reader({ book, at, first, onRead, onDelete }: { book: Book; at: number | null; first: string; onRead: (doc: number, at?: number) => void; onDelete?: () => void }) {
+function Reader({ book, at, first, onRead, onDelete }: { book: Book; at: number | null; first: string; onRead: (doc: number, at?: number) => void; onDelete: () => void }) {
   const [query, setQuery] = useState(at === null ? '' : first);
   const asked = useDeferredValue(query);
   const { units, blocks, loose } = useMemo(() => library.within(asked, book.id), [asked, book]);
@@ -309,13 +309,13 @@ function Reader({ book, at, first, onRead, onDelete }: { book: Book; at: number 
       </div>
       {contents ? (
         <>
-          <h2>{book.name}</h2>
+          <h2>{own(book.name)}</h2>
           <ul className="contents">
             {book.lists.map((l, i) => l.entries > 0 && (
               <li key={i}><button onClick={() => onRead(book.id, l.from)}><span>{listName(book, i)}</span><small>{trn(l.entries, '{0} ruling', '{0} rulings')}</small></button></li>
             ))}
           </ul>
-          {onDelete && <button className="delete" onClick={onDelete}><Icon name="trash" size={18} />{tr('Delete {0}', book.name)}</button>}
+          <button className="delete" onClick={onDelete}><Icon name="trash" size={18} />{tr('Delete {0}', own(book.name))}</button>
         </>
       ) : (
         <>
@@ -328,7 +328,7 @@ function Reader({ book, at, first, onRead, onDelete }: { book: Book; at: number 
             })}
           </article>
           <Pages n={n} book={book} onRead={onRead} />
-          {onDelete && !titled && <button className="delete" onClick={onDelete}><Icon name="trash" size={18} />{tr('Delete {0}', book.name)}</button>}
+          {!titled && <button className="delete" onClick={onDelete}><Icon name="trash" size={18} />{tr('Delete {0}', own(book.name))}</button>}
         </>
       )}
     </>

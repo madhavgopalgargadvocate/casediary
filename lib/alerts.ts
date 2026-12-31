@@ -2,30 +2,32 @@ import 'server-only';
 import { generateRequestDetails } from 'web-push';
 import { query } from './db';
 import { addDays } from './format';
+import { getSpellings } from './data';
+import { own, setSpellings } from './names';
 import { setLang, tr, trn } from './i18n';
 import type { Case } from './types';
 
 export type Alert = { title: string; body: string };
 
 const names = (list: Case[]) => {
-  const shown = list.slice(0, 4).map((c) => c.name).join(', ');
+  const shown = list.slice(0, 4).map((c) => own(c.name)).join(', ');
   return list.length > 4 ? tr('{0} and {1} more', shown, list.length - 4) : shown;
 };
 
 /** What the evening alert says, or null when there is nothing to say. Never shows amounts. */
-export function tomorrowAlert(cases: Case[], now: string, news: string[] = []): Alert | null {
+export function tomorrowAlert(cases: Case[], now: string, news: () => string[] = () => []): Alert | null {
   const day = addDays(now, 1);
   const court = cases.filter((c) => c.hearings.some((h) => h.date === day && !h.closed));
   const promised = cases.filter((c) => c.pending > 0 && c.promised === day);
   const missed = cases.flatMap((c) => c.hearings).filter((h) => h.date <= now && !h.closed).length;
-  if (!court.length && !promised.length && !missed && !news.length) return null;
+  if (!court.length && !promised.length && !missed && !news().length) return null;
   return {
     title: court.length ? tr('Tomorrow: {0} in court', court.length) : tr('Tomorrow: no court'),
     body: [
       names(court),
       promised.length ? tr('Payment promised: {0}', names(promised)) : '',
       missed ? trn(missed, 'Next date not entered for {0} court date', 'Next date not entered for {0} court dates') : '',
-      ...news,
+      ...news(),
     ].filter(Boolean).join('\n'),
   };
 }
@@ -33,6 +35,7 @@ export function tomorrowAlert(cases: Case[], now: string, news: string[] = []): 
 /** Sends to every phone with alerts on. Returns how many accepted it. */
 export async function sendAlert(make: () => Alert | null) {
   // Each phone gets it in its own language
+  setSpellings(await getSpellings());
   const texts = { en: '', hi: '' };
   for (const l of ['en', 'hi'] as const) {
     setLang(l);

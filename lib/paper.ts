@@ -13,7 +13,7 @@ const PAD = 3.6; // both sides of a cell, and a little to spare
 const SMALLEST = 0.7;
 const DATE = 17.5;
 
-export type Line = { court: string; party: string; purpose: string; contact: string };
+export type Line = { court: string; party: string; purpose: string };
 /** The width in mm at full size */
 export type Measure = (text: string, bold?: boolean) => number;
 
@@ -32,13 +32,12 @@ function shrink(wide: number, room: number) {
 /** Gives Purpose all the width the other columns can spare, then makes long texts smaller. */
 export function layout(lines: Line[], measure: Measure, paper: Paper) {
   const need = (texts: string[], bold = false) => Math.max(0, ...texts.map((t) => measure(t, bold))) + PAD;
-  const contact = clamp(need(lines.map((l) => l.contact)), 24, 34);
   const court = clamp(need(lines.map((l) => l.court)), 15, 30);
-  const room = PAPERS[paper].width - 2 * SIDE - 2 * DATE - contact - court;
+  const room = PAPERS[paper].width - 2 * SIDE - 2 * DATE - court;
   const names = clamp(need(lines.map((l) => l.party), true), 35, room * 0.55);
   const party = Math.min(names, Math.max(names * 0.72, 35, room - need(lines.map((l) => l.purpose))));
   return {
-    columns: [DATE, court, party, room - party, DATE, contact],
+    columns: [DATE, court, party, room - party, DATE],
     sizes: lines.map((l) => ({
       court: shrink(measure(l.court), court),
       party: shrink(measure(l.party, true), party),

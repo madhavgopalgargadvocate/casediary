@@ -8,6 +8,7 @@ import { deflateRawSync } from 'node:zlib';
 import puppeteer from 'puppeteer-core';
 import { answers, inText } from '../lib/find.ts';
 import { hindi } from '../lib/hindi.ts';
+import { inHindi, setSpellings } from '../lib/names.ts';
 import { krutiToUnicode } from '../lib/kruti.ts';
 import { copyText, Library, pack, read } from '../lib/rulings.ts';
 import { fit, spokenNumber } from '../lib/speech.ts';
@@ -90,6 +91,21 @@ let log = '';
 server.stdout.on('data', (d) => (log += d));
 server.stderr.on('data', (d) => (log += d));
 
+{
+  const wrong = Object.entries({
+    'Ramesh Kumar V/S State of Rajasthan & Ors.': 'रमेश कुमार बनाम राजस्थान राज्य व अन्य', 'M/s Gupta Builders': 'मैसर्स गुप्ता बिल्डर्स', 'R.K. Sharma': 'आर.के. शर्मा',
+    'Khemchand Jain': 'खेमचंद जैन', 'OMPRAKASH V/S RAMLAL': 'ओमप्रकाश बनाम रामलाल', 'District Court, Room 4': 'जिला न्यायालय, कमरा 4', 'ADJ-1': 'एडीजे-1', MJM: 'एमजेएम',
+    'Final Arguments': 'अंतिम बहस', 'Written Statement': 'जवाब दावा', Reply: 'जवाब', 'राम लाल': 'राम लाल', Bhuvnesh: 'भुवनेश', Ganeshpura: 'गणेशपुरा', '': '',
+  }).filter(([en, hi]) => inHindi(en) !== hi);
+  check('names and court words in Hindi', !wrong.length, wrong.map(([en]) => `${en}: ${inHindi(en)}`).join(' | '));
+  const odd = ['x', 'Zzyzx Qwrt', "O'Brien-Smith", '=1+1 <b>', 'a'.repeat(3000), 'Case ₹5,000 (part) @ 10%'].filter((t) => typeof inHindi(t) !== 'string' || /[A-Za-z]/.test(inHindi(t)));
+  check('no English letter is left in any text', !odd.length, odd.join(' | '));
+  setSpellings([['kota', 'कोटा'], ['ramesh', 'रामेश']]);
+  const own = inHindi('Ramesh Kumar');
+  setSpellings([]);
+  check('a spelling put right comes first', own === 'रामेश कुमार' && inHindi('Ramesh Kumar') === 'रमेश कुमार');
+}
+
 let browser;
 try {
   for (let i = 0; i < 60 && !(await fetch(URL + '/login').catch(() => null)); i++) await pause(250);
@@ -122,6 +138,13 @@ try {
     const r = e.getBoundingClientRect();
     return r.width && !e.classList.contains('sr') && (r.right > w + 1 || r.left < -1);
   }), page.viewport().width);
+
+  /** Changes the language in Settings and waits until the page has loaded in it */
+  const turn = async (name, lang) => {
+    await tap(name, '.segments button');
+    for (let i = 0; i < 40 && (await page.evaluate(() => document.documentElement.lang).catch(() => '')) !== lang; i++) await pause(100);
+    await page.waitForSelector('.tabbar');
+  };
 
   await page.goto(URL);
   await page.waitForSelector('#pin');
@@ -222,13 +245,28 @@ try {
   await helper.type('#pin', '246813');
   await helper.waitForSelector('.tabbar');
   await helper.goto(URL + '/?tab=rulings');
-  await helper.waitForSelector('.files button');
-  await helper.click('.files button');
-  await helper.waitForSelector('.contents');
-  check('staff read the rulings and cannot delete or replace', !(await helper.$('.rulings .delete')) && (await helper.evaluate(async () => (await fetch('/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1&replace=2', { method: 'POST', body: 'x' })).status)) === 403);
+  await helper.waitForSelector('.tabbar');
+  check('staff have no Rulings', !/Rulings/.test(await helper.evaluate(() => document.body.innerText)) && !(await helper.$('#word-file')) && (await helper.$eval('h1', (e) => e.textContent)) === 'Cases');
+  const asStaff = await helper.evaluate(async () => (await Promise.all([fetch('/api/rulings'), fetch('/api/rulings/1'), fetch('/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' })])).map((r) => r.status).join());
+  check('and the server refuses them', asStaff === '403,403,403', asStaff);
   await helper.goto(URL + '/?tab=settings');
   check('staff choose language and colours too', await helper.waitForFunction(() => document.body.innerText.includes('Language and colours')).then(() => true, () => false));
+  check('staff have no switch for it', !(await helper.$('#rulings-switch')));
   await helperSpace.close();
+
+  // The owner hides the tab from himself
+  await page.goto(URL + '/?tab=settings');
+  await (await page.waitForSelector('#rulings-switch')).evaluate((e) => e.click());
+  check('the owner can hide Rulings', await sees('Rulings are hidden') && !(await page.$eval('.tabbar', (e) => e.innerText)).includes('Rulings') && await fits());
+  await shot('69-hidden');
+  await page.goto(URL + '/?tab=rulings');
+  await page.waitForSelector('.tabbar');
+  check('it stays hidden, by its address too', (await page.$eval('h1', (e) => e.textContent)) === 'Cases' && !(await page.$('#word-file')));
+  await page.goto(URL + '/?tab=settings');
+  await (await page.waitForSelector('#rulings-switch')).evaluate((e) => e.click());
+  await sees('Rulings are shown');
+  await tap('Rulings', '.tabbar');
+  check('and shows again with its files', await page.waitForSelector('.files li').then(() => true, () => false));
 
   // Speaking in the forms
   await page.goto(URL);
@@ -272,21 +310,21 @@ try {
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
 
   // Hindi
-  await Promise.all([page.waitForNavigation(), tap('हिन्दी', '.segments button')]);
+  await turn('हिन्दी', 'hi');
   check('the app turns to Hindi', await sees('भाषा और रंग') && await page.evaluate(() => document.documentElement.lang) === 'hi');
-  // Text that is English although no one typed it. Names and purposes stay as they were written.
-  const own = /^(?:WhatsApp|UPI|UPI ID|UPI QR|PDF|CNR|Legal|A4|English|Excel|eCourts|SMS|MB|KB|B|V\/S|Case Diary)$/;
   for (const [name, q] of [['cases', ''], ['diary', '?tab=diary'], ['rulings', '?tab=rulings'], ['overview', '?tab=overview'], ['settings', '?tab=settings']]) {
     await page.goto(URL + '/' + q);
     await page.waitForSelector('.tabbar');
     await pause(500);
-    const left = await page.evaluate((keys) => {
-      const all = new Set(keys), out = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      while (walk.nextNode()) { const t = walk.currentNode.textContent.trim(); if (all.has(t) && walk.currentNode.parentElement.checkVisibility()) out.add(t); }
-      for (const e of document.querySelectorAll('[placeholder], [aria-label]')) for (const a of ['placeholder', 'aria-label']) if (all.has(e.getAttribute(a))) out.add(e.getAttribute(a));
+    const left = await page.evaluate(() => {
+      const out = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const add = (t) => (t ?? '').match(/[A-Za-z][A-Za-z.']+/g)?.forEach((w) => out.add(w));
+      while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (!e.closest('script, style, .printout, [lang=en], .rulings .contents, .hits') && e.checkVisibility()) add(walk.currentNode.textContent); }
+      for (const e of document.querySelectorAll('main [placeholder], main [aria-label], nav [aria-label]')) { add(e.getAttribute('placeholder')); add(e.getAttribute('aria-label')); }
       return [...out];
-    }, Object.keys(hindi).filter((k) => hindi[k] !== k));
-    const plain = left.filter((t) => !own.test(t) && !['Arguments', 'Evidence', 'Order'].includes(t));
+    });
+    // Names of things that have no Hindi name, and the examples in the search box
+    const plain = left.filter((w) => !/^(?:WhatsApp|UPI|ID|QR|PDF|CNR|CPC|Word|Excel|eCourts|ecourtsindia.com|SMS|MB|KB|key|Vercel|injunction|tenant|eviction|iPhone|Home|Legal|XL|ICS)$/.test(w));
     check(`Hindi: ${name} has no English left and fits`, !plain.length && await fits(), plain.join(' | '));
     await shot(`66-hindi-${name}`);
   }
@@ -301,9 +339,43 @@ try {
   await tap('रद्द करें', 'dialog');
   const boxes = await page.waitForSelector('.search input');
   await boxes.type('शर्मा');
-  check('a Hindi search finds an English case name', await sees('Sharma') && (await page.$$('.ledger li')).length < 3);
+  check('a Hindi search finds an English case name', await sees('शर्मा संपत्ति विवाद') && (await page.$$('.ledger li')).length < 3);
+  await page.goto(URL + '/');
+  await tap('शर्मा संपत्ति', '.ledger');
+  await sees('दो गवाह');
+  check('Hindi: the case page too', (await body()).includes('जिला न्यायालय, कमरा 4') && !/Sharma|Evidence|District/.test(await body()));
+  await shot('68-hindi-case');
+  await tap('बदलें', 'header');
+  await page.waitForSelector('dialog');
+  check('Hindi: the form keeps what was typed and shows it in Hindi', (await page.$eval('dialog input', (e) => e.value)) === 'Sharma Property Dispute' && (await page.$eval('dialog', (e) => e.innerText)).includes('शर्मा संपत्ति विवाद'));
+  await tap('रद्द करें', 'dialog');
   await page.goto(URL + '/?tab=settings');
-  await Promise.all([page.waitForNavigation(), tap('English', '.segments button')]);
+  await tap('नाम सही करें');
+  await type('अंग्रेज़ी में नाम', 'Khan');
+  check('Hindi: a name shows its spelling while typing', (await (await field('हिंदी में')).evaluate((e) => e.value)) === 'खान');
+  await type('हिंदी में', 'Khaan');
+  await tap('सेव करें', 'dialog');
+  check('Hindi: the spelling must be in Hindi letters', await sees('हिंदी अक्षरों में लिखें।'));
+  await type('हिंदी में', 'ख़ान');
+  await tap('सेव करें', 'dialog');
+  check('Hindi: the spelling is saved', await sees('नाम सही हो गया') && await sees('ख़ान'));
+  await page.goto(URL + '/');
+  check('Hindi: and used everywhere', await sees('ख़ान साझेदारी मामला'));
+  await page.goto(URL + '/?tab=diary');
+  await page.waitForSelector('.printout');
+  check('Hindi: the print too', await page.evaluate(() => /शर्मा संपत्ति विवाद/.test(document.querySelector('.printout').textContent) && !/[A-Za-z]{3}/.test(document.querySelector('.printout tbody').textContent)));
+  await page.emulateMediaType('print');
+  await page.setViewport({ width: 816, height: 1344 });
+  const wide = await page.$$eval('.printout thead th', (l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText).join());
+  check('Hindi: the headings fit on paper, and the Hindu date is in Hindi', !wide && !/[A-Za-z]{3}/.test(await page.$eval('.paper header', (e) => e.innerText)), wide);
+  await page.emulateMediaType();
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/hindi.pdf', Buffer.from(await page.pdf({ preferCSSPageSize: true })));
+  await page.goto(URL + '/?tab=settings');
+  await turn('English', 'en-IN');
+  await page.goto(URL + '/');
+  check('in English the names are as they were typed', await sees('Khan Partnership Matter'));
+  await page.goto(URL + '/?tab=settings');
   check('and back to English', await sees('Language and colours'));
   rmSync(dir, { recursive: true, force: true });
   

@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { casesFor, getCases, getCourts, getDeleted, getPurposes, getStars } from '@/lib/data';
+import { casesFor, getCases, getCourts, getDeleted, getPurposes, getSpellings, getStars } from '@/lib/data';
 import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
@@ -519,10 +519,26 @@ export async function setAutoCheck(on: boolean): Promise<Done> {
   return { ok: true };
 }
 
-/** Shows or hides the serial numbers of the cases. */
-export async function setShowSerial(on: boolean): Promise<Done> {
+/** Puts Hindi spellings right. An empty one goes back to the app's own spelling. Staff may do this too, as nothing else changes. */
+export async function saveSpellings(list: [string, string][]): Promise<{ ok: true; spellings: [string, string][] } | { ok: false; error: string }> {
+  if (!(await getRole())) redirect('/login');
+  if (!Array.isArray(list) || !list.length || list.length > 12) return { ok: false, error: 'Please try again.' };
+  for (const pair of list) {
+    const [word, hindi] = Array.isArray(pair) ? pair.map((x) => String(x ?? '').trim()) : ['', ''];
+    if (!/^[a-z]{1,40}$/.test(word)) return { ok: false, error: 'Write the name in English letters.' };
+    if (hindi && !/^[\u0900-\u097f\u200c\u200d.]{1,60}$/.test(hindi)) return { ok: false, error: 'Write the spelling in Hindi letters.' };
+  }
+  for (const [word, hindi] of list) {
+    if (hindi.trim()) await query('insert into spellings (word, hindi) values ($1,$2) on conflict (word) do update set hindi=excluded.hindi', [word.trim(), hindi.trim()]);
+    else await query('delete from spellings where word=$1', [word.trim()]);
+  }
+  return { ok: true, spellings: await getSpellings() };
+}
+
+/** Shows or hides the serial numbers of the cases, or the Rulings tab. */
+export async function setShown(what: 'serial' | 'rulings', on: boolean): Promise<Done> {
   if (!(await isOwner())) redirect('/login');
-  await query('update settings set show_serial=$1 where id=1', [on === true]);
+  await query(`update settings set ${what === 'rulings' ? 'show_rulings' : 'show_serial'}=$1 where id=1`, [on === true]);
   return { ok: true };
 }
 

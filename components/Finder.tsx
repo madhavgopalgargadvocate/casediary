@@ -1,5 +1,6 @@
 'use client';
 
+import { own as shown } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { findByCnr, findCases, findStates } from '@/app/actions';
@@ -44,7 +45,7 @@ export function usePlace(open: boolean, onError: (text: string) => void) {
         <Field label={tr('State')}>
           <select value={state} onChange={(e) => { setState(e.target.value); setDistrict(''); }}>
             <option value="">{tr('All India')}</option>
-            {states.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            {states.map(([code, name]) => <option key={code} value={code}>{shown(name)}</option>)}
           </select>
         </Field>
         {state && (
@@ -174,7 +175,7 @@ export function Finder({ owner, cnrs, own, start, onFill }: {
             return (
               <li key={c.cnr}>
                 <button type="button" disabled={have || !!busy} onClick={() => take(c.cnr)}>
-                  <b>{c.name}</b>
+                  <b>{shown(c.name)}</b>
                   <small>{[c.caseNo, c.over ? tr('Disposed') : c.next && tr('Next {0}', longDate(c.next))].filter(Boolean).join(' · ')}</small>
                   <small>{c.cnr}{have && tr(' · Already in your cases')}</small>
                   {busy === c.cnr && <small className="warn">{tr('Getting details, up to 40 seconds…')}</small>}

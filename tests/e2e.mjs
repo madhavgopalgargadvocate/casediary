@@ -163,9 +163,9 @@ const exported = (cnr, a, b, more) => ({ cino: cnr, type_name: 'CS', case_no: '2
 
 {
   const mm = (t) => t.length * 2;
-  const line = (party, purpose) => ({ court: 'ADJ-1', party, purpose, contact: '94657 12345' });
+  const line = (party, purpose) => ({ court: 'ADJ-1', party, purpose });
   const short = layout([line('Ramesh V/S Indira', 'Order')], mm, 'legal');
-  const long = layout([line('Ramesh V/S Indira', 'x'.repeat(45)), line('B'.repeat(30), 'Order'), line('A V/S B', 'y'.repeat(70))], mm, 'legal');
+  const long = layout([line('Ramesh V/S Indira', 'x'.repeat(55)), line('B'.repeat(30), 'Order'), line('A V/S B', 'y'.repeat(85))], mm, 'legal');
   check('columns fill the paper exactly', [short, long].every((l) => Math.abs(l.columns.reduce((a, b) => a + b) - 200) < 0.01), JSON.stringify([short, long]));
   check('short texts are not made smaller', Object.values(short.sizes[0]).every((s) => s === 1));
   check('a long purpose takes width from the names, then gets smaller, never under 70 percent',
@@ -1605,7 +1605,7 @@ try {
   await contact('9465712345');
   await saved();
   const last = await page.$$eval('.printout tbody tr', (l) => l.map((e) => [...e.children].map((d) => d.textContent)).find((x) => x[2].startsWith('Sharma')));
-  check('paper follows the table', last.join('|') === `|MJM|${last[2]}|Order|${until(0).slice(8)}/${until(0).slice(5, 7)}|94657 12345`, last.join('|'));
+  check('paper follows the table', last.join('|') === `|MJM|${last[2]}|Order|${until(0).slice(8)}/${until(0).slice(5, 7)}`, last.join('|'));
   await page.click(`[aria-label="Change date: ${S1}"]`);
   const moveForm = `.next-form[aria-label="Court date: ${S1}"]`;
   await page.waitForSelector(moveForm);
@@ -1636,7 +1636,7 @@ try {
       return {
         heads: [...document.querySelectorAll('.printout thead tr > *')].slice(0, 6).map((e) => [e.innerText.trim(), getComputedStyle(e).textAlign, e.scrollWidth <= e.clientWidth + 1].join(' ')).join(),
         rows: rows.length, filled: rows.filter((e) => !e.matches('.empty-row')).length,
-        dates: rows.flatMap((e) => [e.children[0].innerText, e.children[4].innerText]), contacts: rows.map((e) => e.children[5].innerText),
+        dates: rows.flatMap((e) => [e.children[0].innerText, e.children[4].innerText]),
         sides: [...new Set(rows.filter((e) => !e.matches('.empty-row')).map((e) => [...e.children].map((d) => getComputedStyle(d).textAlign).join()))].join('|'),
         cut: rows.some((e) => [...e.children].some((d) => d.scrollWidth > d.clientWidth + 1)), tallest: mm(Math.max(...rows.map((e) => r(e).height))),
         height: mm(r(document.querySelector('.paper')).height), text: document.querySelector('.printout').innerText,
@@ -1656,11 +1656,11 @@ try {
   };
   const [paper, pdf] = await onPaper();
   if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/diary.pdf', pdf);
-  check('paper has the six headings, each centred on one line', paper.heads === ['Next date', 'Court', 'Party Name', 'Purpose', 'Last date', 'Contact no.'].map((h) => h + ' center true').join(), paper.heads);
+  check('paper has five headings and no contact number, each centred on one line', paper.heads === ['Next date', 'Court', 'Party Name', 'Purpose', 'Last date'].map((h) => h + ' center true').join(), paper.heads);
   check('paper has 45 rows on one Legal page, empty after the cases', paper.rows === 45 && paper.filled >= 2 && paper.filled < 10 && paper.pages === 1 && /612 1008/.test(paper.boxes) && paper.height < 345 && paper.alone, JSON.stringify([paper.rows, paper.filled, paper.pages, paper.boxes, paper.height, paper.alone]));
-  check('paper dates are DD/MM and contact numbers fit', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.includes(dm(until(22))) && paper.dates.includes(dm(until(21))) && paper.contacts.includes('94657 12345') && !paper.text.includes('94657 12346') && !paper.cut, JSON.stringify([paper.dates, paper.contacts, paper.cut]));
+  check('paper dates are DD/MM and everything fits', paper.dates.every((d) => /^(\d\d\/\d\d)?$/.test(d)) && paper.dates.includes(dm(until(22))) && paper.dates.includes(dm(until(21))) && !/94657/.test(paper.text) && !paper.cut, JSON.stringify([paper.dates, paper.cut]));
   check('date and Hindu date stand in one line at the top edge', /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}$/.test(paper.title) && /(Krishna|Shukla) \w+, Vikram Samvat 20\d\d/.test(paper.hindi) && /[\u0900-\u097f]/.test(paper.hindi) && paper.middle < 3 && paper.right && paper.top < 15 && !/Case Diary|Ankur Garg/.test(paper.text), JSON.stringify([paper.title, paper.hindi, paper.middle, paper.right, paper.top]));
-  check('print columns are centred, only the purpose starts at the left', paper.sides === 'center,center,center,left,center,center', paper.sides);
+  check('print columns are centred, only the purpose starts at the left', paper.sides === 'center,center,center,left,center', paper.sides);
   check('paper is black on white, also in dark mode', paper.ink === 'rgb(0, 0, 0)' && paper.page === 'rgb(255, 255, 255)', `${paper.ink} ${paper.page}`);
 
   // A long purpose, and A4

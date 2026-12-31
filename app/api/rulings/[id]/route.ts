@@ -3,7 +3,8 @@ import { query } from '@/lib/db';
 
 /** The text of one file. It never changes, so a phone that has it only asks whether it may still read it. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await getRole())) return new Response(null, { status: 401 });
+  const role = await getRole();
+  if (role !== 'owner') return new Response(null, { status: role ? 403 : 401 });
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1 || id > 2147483647) return new Response(null, { status: 404 });
   const tag = `W/"ruling-${id}"`;

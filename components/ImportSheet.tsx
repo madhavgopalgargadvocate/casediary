@@ -1,5 +1,6 @@
 'use client';
 
+import { own } from '@/lib/names';
 import { tr, trn } from '@/lib/i18n';
 import { useContext, useRef, useState } from 'react';
 import { findCases, importCases } from '@/app/actions';
@@ -167,7 +168,7 @@ export function ImportSheet({ cases, owner, canFind, send, onClose, onSaved }: {
           {rows.fresh.length ? (
             <section className="import-list">
               <h3>{tr('New: {0} of {1} chosen', adding.length, rows.fresh.length)}</h3>
-              {places.length > 1 && <Pick label={tr('Court')} value={shown} onChange={setShown} options={[['', tr('All courts')], ...places.map((p): [string, string] => [p, p])]} />}
+              {places.length > 1 && <Pick label={tr('Court')} value={shown} onChange={setShown} options={[['', tr('All courts')], ...places.map((p): [string, string] => [p, own(p)])]} />}
               <div className="chips">
                 <button type="button" className="chip" onClick={() => tickAll(true)}>{tr('Tick all')}</button>
                 <button type="button" className="chip" onClick={() => tickAll(false)}>{tr('Untick all')}</button>
@@ -181,7 +182,7 @@ export function ImportSheet({ cases, owner, canFind, send, onClose, onSaved }: {
                         if (e.target.checked) next.delete(r.cnr); else next.add(r.cnr);
                         setSkip(next);
                       }} />
-                      <span><b>{r.name}</b><small>{[r.caseNo, r.over ? tr('Disposed') : r.next ? tr('Next {0}', longDate(r.next)) : tr('No coming date')].filter(Boolean).join(' · ')}</small>{r.court && <small>{r.court}</small>}</span>
+                      <span><b>{own(r.name)}</b><small>{[r.caseNo, r.over ? tr('Disposed') : r.next ? tr('Next {0}', longDate(r.next)) : tr('No coming date')].filter(Boolean).join(' · ')}</small>{r.court && <small>{own(r.court)}</small>}</span>
                     </label>
                   </li>
                 ))}
@@ -193,7 +194,7 @@ export function ImportSheet({ cases, owner, canFind, send, onClose, onSaved }: {
               <h3>{tr('Your short court names (optional)')}</h3>
               <p className="soft">{tr('For example MJM. They are used in the Diary and the print.')}</p>
               {names.map((n) => (
-                <Field key={n} label={n}>
+                <Field key={n} label={own(n)}>
                   <input value={short[n] ?? ''} list="own-courts" maxLength={200} autoComplete="off" enterKeyHint="next"
                     onChange={(e) => setShort({ ...short, [n]: e.target.value })} />
                 </Field>
