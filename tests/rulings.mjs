@@ -362,15 +362,17 @@ try {
   await page.goto(URL + '/');
   check('Hindi: and used everywhere', await sees('ख़ान साझेदारी मामला'));
   await page.goto(URL + '/?tab=diary');
-  await page.waitForSelector('.printout');
+  // The Hindu date loads a moment after the page
+  await page.waitForSelector('.printout header b');
   check('Hindi: the print too', await page.evaluate(() => /शर्मा संपत्ति विवाद/.test(document.querySelector('.printout').textContent) && !/[A-Za-z]{3}/.test(document.querySelector('.printout tbody').textContent)));
   await page.emulateMediaType('print');
   await page.setViewport({ width: 816, height: 1344 });
+  await page.waitForSelector('.printout header b'); // the new size loads the page again
   const wide = await page.$$eval('.printout thead th', (l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText).join());
-  check('Hindi: the headings fit on paper, and the Hindu date is in Hindi', !wide && !/[A-Za-z]{3}/.test(await page.$eval('.paper header', (e) => e.innerText)), wide);
+  check('Hindi: the headings fit on paper, and the Hindu date is in Hindi', !wide && /विक्रम संवत 20\d\d/.test(await page.$eval('.paper header', (e) => e.innerText)) && !/[A-Za-z]{3}/.test(await page.$eval('.paper header', (e) => e.innerText)), wide);
+  if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/hindi.pdf', Buffer.from(await page.pdf({ preferCSSPageSize: true })));
   await page.emulateMediaType();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  if (process.env.SHOTS) writeFileSync(process.env.SHOTS + '/hindi.pdf', Buffer.from(await page.pdf({ preferCSSPageSize: true })));
   await page.goto(URL + '/?tab=settings');
   await turn('English', 'en-IN');
   await page.goto(URL + '/');
