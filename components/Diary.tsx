@@ -7,10 +7,9 @@ import { addDays, fullDate, lastMonths, longDate, monthName, promiseWhen, showMo
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
 import { FULL, isStar, loadOf } from '@/lib/load';
-import { type Paper, PAPERS } from '@/lib/paper';
 import { DaySheet, type Entry } from './DaySheet';
 import { NextForm } from './Forms';
-import { Printout } from './Printout';
+import { PaperPick, Printout, printPage, usePaper } from './Printout';
 import { courtNow, CourtPick, inCourt, Pick, useCourtOrder } from './Filters';
 import { Courts, Icon, Room } from './ui';
 
@@ -21,14 +20,6 @@ const after = (c: Case, h: Hearing) =>
 /** The case's last court date before this one */
 const before = (c: Case, h: Hearing) =>
   c.hearings.filter((x) => x.date < h.date).sort((a, b) => b.date.localeCompare(a.date))[0];
-
-/** Saved as a PDF, the file gets the page title as its name. */
-function print(day: string) {
-  const title = document.title;
-  document.title = tr('Case Diary {0}', longDate(day));
-  window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
-  window.print();
-}
 
 export type DiaryFilter = { court: string; sort: string };
 
@@ -53,8 +44,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   const [hindu, setHindu] = useState<typeof import('@/lib/panchang').hinduDate | null>(null);
   useEffect(() => { import('@/lib/panchang').then((m) => setHindu(() => m.hinduDate), () => {}); }, []);
 
-  const [paper, setPaper] = useState<Paper>('legal');
-  useEffect(() => { if (localStorage.getItem('paper') === 'a4') setPaper('a4'); }, []);
+  const [paper, setPaper] = usePaper();
 
   const { stars } = useContext(Room);
   // Counted over all courts, also while one court is shown
@@ -174,10 +164,8 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
           </div>
           {list.length > 0 && (
             <span className="chips">
-              <button className="chip" onClick={() => print(day)}><Icon name="print" size={18} />{tr('Print')}</button>
-              <select className="chip" aria-label={tr('Paper size')} value={paper} onChange={(e) => { setPaper(e.target.value as Paper); localStorage.setItem('paper', e.target.value); }}>
-                {Object.entries(PAPERS).map(([id, p]) => <option key={id} value={id}>{tr('{0} paper', p.name)}</option>)}
-              </select>
+              <button className="chip" onClick={() => printPage(tr('Case Diary {0}', longDate(day)))}><Icon name="print" size={18} />{tr('Print')}</button>
+              <PaperPick value={paper} onChange={setPaper} />
               <a className="chip" href={dayListLink(day, list)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />{tr('Send list')}</a>
             </span>
           )}

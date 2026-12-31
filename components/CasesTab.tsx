@@ -1,13 +1,15 @@
 'use client';
 
 import { own } from '@/lib/names';
-import { tr } from '@/lib/i18n';
+import { tr, trn } from '@/lib/i18n';
 import { useContext, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { addDays, longDate, niceDate, promiseWhen, today } from '@/lib/format';
 import type { Case } from '@/lib/types';
 import { courtNow, CourtPick, inCourt, Pick, useCourtOrder } from './Filters';
 import { inText } from '@/lib/find';
 import { Mic } from './Mic';
+import { type CourtGroup, CourtPrintout, PaperPick, printPage, useMeasure, usePaper } from './Printout';
 import { Courts, Icon, Money, Staff } from './ui';
 
 /** The next court date still to come, or '' */
@@ -16,7 +18,15 @@ const nextDate = (c: Case, now: string) =>
 
 const NONE = { court: '', when: '', from: '', to: '', money: '', sort: '' };
 
-export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; onOpen: (id: number) => void; onAdd: () => void; onImport: () => void }) {
+/** A case with its next court date and the one before that */
+function withDates(c: Case, now: string) {
+  const day = nextDate(c, now);
+  const next = c.hearings.find((h) => !h.closed && h.date === day);
+  const last = c.hearings.filter((h) => !next || h.date < next.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { c, next, last };
+}
+
+export function CasesTab({ active, cases, onOpen, onAdd, onImport }: { /** On the screen now */ active: boolean; cases: Case[]; onOpen: (id: number) => void; onAdd: () => void; onImport: () => void }) {
   const staff = useContext(Staff);
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -24,6 +34,11 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
   const set = (change: Partial<typeof NONE>) => setPicked((p) => ({ ...p, ...change }));
   const f = { ...picked, court: courtNow(picked.court, useContext(Courts)) };
   const courtOrder = useCourtOrder();
+  const [byCourt, setByCourt] = useState(false);
+  // What goes on paper: a court, '-' for no court, or '' for all of them. Null until he prints.
+  const [printed, setPrinted] = useState<string | null>(null);
+  const [paper, setPaper] = usePaper(active);
+  const measure = useMeasure();
   const now = today();
 
   const inTime = (c: Case) => {
@@ -54,6 +69,29 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
     return inText(words, `${text} ${own(text)}`.toLowerCase()) && inCourt(c.court, f.court) && inTime(c) && inMoney(c);
   });
   if (f.sort) shown.sort(orders[f.sort]);
+
+  // Every court with its cases, in his order of courts
+  const groups: CourtGroup[] = [];
+  if (byCourt || f.court) {
+    const found = new Map<string, CourtGroup>();
+    for (const c of f.sort ? shown : [...shown].sort(byName)) {
+      const key = c.court.toLowerCase();
+      if (!found.has(key)) found.set(key, { court: c.court, list: [] });
+      found.get(key)!.list.push(withDates(c, now));
+    }
+    groups.push(...[...found.values()].sort((a, b) => courtOrder.compare(a.court, b.court)));
+  }
+  const courtList = byCourt && !f.court;
+  const onPaper = printed === null ? [] : groups.filter((g) => inCourt(g.court, printed));
+  const nameOf = (court: string) => (court && court !== '-' ? own(court) : tr('Court not entered'));
+  function print(court: string) {
+    // The page has to be there before the print window opens
+    flushSync(() => setPrinted(court));
+    printPage(`${court ? nameOf(court) : tr('Cases by court')} ${niceDate(now)}`);
+  }
+  // A court opens A to Z, unless he chose an order
+  const openCourt = (court: string) => { set({ court, sort: f.sort || 'az' }); window.scrollTo(0, 0); };
+  const show = (courts: boolean) => { setByCourt(courts); set({ court: '', sort: f.sort === 'az' ? '' : f.sort }); };
 
   if (!cases.length)
     return (
@@ -92,10 +130,32 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
           </div>
         )}
       </div>
+      <div className="views segments">
+        <button aria-pressed={!byCourt} onClick={() => show(false)}>{tr('All cases')}</button>
+        <button aria-pressed={byCourt} onClick={() => show(true)}>{tr('By court')}</button>
+      </div>
       {on > 0 && (
         <p className="found" role="status">{tr('{0} of {1} cases', shown.length, cases.length)}{' '}<button className="when" onClick={() => setPicked({ ...NONE, sort: f.sort })}>{tr('Clear filters')}</button></p>
       )}
-      <ul className="ledger">
+      {(courtList || f.court) && shown.length > 0 && (
+        <div className="heading court-heading">
+          <h2>{courtList ? trn(groups.filter((g) => g.court).length, '{0} court', '{0} courts') : nameOf(f.court)}</h2>
+          <span className="chips">
+            <button className="chip" onClick={() => print(f.court)}><Icon name="print" size={18} />{courtList ? tr('Print all') : tr('Print')}</button>
+            <PaperPick value={paper} onChange={setPaper} />
+          </span>
+        </div>
+      )}
+      {courtList ? (
+        <ul className="rows split courts">
+          {groups.map(({ court, list }) => (
+            <li key={court.toLowerCase()}>
+              <button onClick={() => openCourt(court || '-')}><span><b>{nameOf(court)}</b><small>{trn(list.length, '{0} case', '{0} cases')}</small></span><Icon name="forward" size={18} /></button>
+              <button className="chip" aria-label={tr('Print {0}', nameOf(court))} onClick={() => print(court || '-')}><Icon name="print" size={18} /></button>
+            </li>
+          ))}
+        </ul>
+      ) : <ul className="ledger">
         {shown.map((c) => (
           // Red while even one rupee is pending, green once all of it has come
           <li key={c.id} className={!c.total ? undefined : c.pending > 0 ? 'owed' : 'paid'}>
@@ -123,8 +183,10 @@ export function CasesTab({ cases, onOpen, onAdd, onImport }: { cases: Case[]; on
             </button>
           </li>
         ))}
-      </ul>
+      </ul>}
       {!shown.length && <p className="nothing">{search.trim() ? (on ? tr('No case matches “{0}” with these filters.', search) : tr('No case matches “{0}”.', search)) : tr('No case matches these filters.')}</p>}
+      {/* Only on paper */}
+      {active && onPaper.length > 0 && <CourtPrintout groups={onPaper} paper={paper} measure={measure} />}
     </>
   );
 }

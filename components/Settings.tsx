@@ -70,15 +70,24 @@ function Look({ lang, theme, say }: { lang: Lang; theme: Theme; say: (text: stri
 }
 
 /** The serial number of a court, saved on Enter or when he goes on */
-function CourtNo({ court, no, send, say }: { court: string; no?: number; send: (change: () => Promise<Result>, done: () => void) => Promise<string | null>; say: (text: string) => void }) {
+function CourtNo({ court, no, holder, onAsk, onAsked, send, say }: { court: string; no?: number; /** The other court that has a number */ holder: (no: number) => string | undefined; onAsk: (ask: { title: string; text: string; action: string; onYes: () => void }) => void; onAsked: () => void; send: (change: () => Promise<Result>, done: () => void) => Promise<string | null>; say: (text: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   async function save() {
     if (draft === null) return;
     const next = draft ? Number(draft) : null;
-    if (next !== (no ?? null)) {
-      const problem = await send(() => placeCourt(court, next), () => say(tr('Order of courts saved')));
+    const put = async (swap: boolean) => {
+      const problem = await send(() => placeCourt(court, next, swap), () => say(tr('Order of courts saved')));
       if (problem) say(problem);
-    }
+    };
+    const other = next === null ? undefined : holder(next);
+    if (next !== (no ?? null) && other)
+      onAsk({
+        title: tr('Serial no. {0} is already used', next!),
+        text: `${tr('It belongs to {0}. Two courts cannot have the same number.', own(other))} ${no ? tr('If you swap, {0} gets no. {1}.', own(other), no) : tr('If you use it here, {0} will have no number.', own(other))}`,
+        action: no ? tr('Swap numbers') : tr('Use it here'),
+        onYes: () => { onAsked(); put(true); },
+      });
+    else if (next !== (no ?? null)) await put(false);
     setDraft(null);
   }
   return (
@@ -297,7 +306,7 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
             <ul className="rows split">
               {sorted.map((c) => {
                 const n = usedBy(cases, c);
-                return <li key={c}><CourtNo court={c} no={nos[c.toLowerCase()]} send={send} say={say} /><button onClick={() => onCourt(c)}><span><b>{own(c)}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
+                return <li key={c}><CourtNo court={c} no={nos[c.toLowerCase()]} holder={(no) => courts.find((o) => o.toLowerCase() !== c.toLowerCase() && nos[o.toLowerCase()] === no)} onAsk={onAsk} onAsked={onAsked} send={send} say={say} /><button onClick={() => onCourt(c)}><span><b>{own(c)}</b><small>{n ? trn(n, '{0} case', '{0} cases') : tr('No case yet')}</small></span><Icon name="edit" size={18} /></button></li>;
               })}
             </ul>
           </>

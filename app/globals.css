@@ -141,6 +141,10 @@ select {
 .range label { display: grid; gap: 3px; min-width: 0; font-size: 15px; color: var(--soft); }
 .found { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 var(--gap) 6px; color: var(--soft); font-size: 15px; }
 .found .when { min-height: 44px; }
+.views { margin: 0 var(--gap) 12px; }
+.court-heading { padding: 0 var(--gap); flex-wrap: wrap; }
+.court-heading h2 { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.rows.courts { margin: 0 var(--gap); }
 .ledger { background: var(--sheet); border-block: 1px solid var(--line); }
 .ledger li + li { border-top: 1px solid var(--line); }
 .ledger button { display: flex; width: 100%; }
@@ -228,7 +232,7 @@ select {
 
 /* The day, with the columns of the paper and the contact number. A card for each case on a phone, a table where there is room. */
 .day .heading { flex-wrap: wrap; }
-.day select.chip { border: 0; appearance: none; font: inherit; font-size: 15px; font-weight: 600; }
+.chips select.chip { border: 0; appearance: none; font: inherit; font-size: 15px; font-weight: 600; }
 .day-sheet { container-type: inline-size; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .day-sheet ul { list-style: none; margin: 0; padding: 0; }
 .day-sheet li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 14px 14px; grid-template-areas: 'party party' 'court purpose' 'next contact'; }
@@ -601,7 +605,7 @@ details > .field { margin-top: 14px; }
   @page { margin: 14mm 12mm; }
   html, body { background: #fff; color: #000; min-height: 0; color-scheme: light; }
   body:has(.printout) { padding: 0; }
-  body:has(.printout) :is(.topbar, .tabbar, .toast), main:has(.printout) > :not(.printout) { display: none !important; }
+  body:has(.printout) :is(.topbar, .tabbar, .toast), main:has(.printout) > :not(.printout, :has(> .printout)), div:has(> .printout) > :not(.printout) { display: none !important; }
   main:has(.printout) { max-width: none; margin: 0; padding: 0; }
   .printout { display: block; font-size: 10.5pt; line-height: 1.1; }
   .paper { padding: 6mm 8mm 0; break-after: page; }
@@ -617,6 +621,7 @@ details > .field { margin-top: 14px; }
   :lang(hi) .paper th { font-size: 7.5pt; }
   .paper td { height: var(--row); line-height: 1.02; }
   .paper .purpose { text-align: left; }
+  .paper .court-head td { text-align: left; font-weight: 700; background: #eee; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .paper td b { font-weight: 600; }
   .paper tr { break-inside: avoid; }
 }

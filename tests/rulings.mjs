@@ -11,6 +11,7 @@ import { hindi } from '../lib/hindi.ts';
 import { inHindi, setSpellings } from '../lib/names.ts';
 import { krutiToUnicode } from '../lib/kruti.ts';
 import { copyText, Library, pack, read } from '../lib/rulings.ts';
+import { courtPages } from '../lib/paper.ts';
 import { fit, spokenNumber } from '../lib/speech.ts';
 import { readWord } from '../lib/word.ts';
 
@@ -81,6 +82,13 @@ const RULINGS = [
   check('spoken words fit the field', fit('98290 12345', 'phone') === '9829012345' && fit('नौ आठ दो nine', 'phone') === '9829' && fit('ramesh kumar.', 'name') === 'Ramesh Kumar' && fit('CS 77 of 2026', 'line') === 'CS 77/2026' && fit('77 बटा 2026', 'search') === '77/2026');
   const wrong = Object.entries(hindi).filter(([en, hi]) => [...new Set(en.match(/\{\d\}/g))].sort().join() !== [...new Set(hi.match(/\{\d\}/g))].sort().join());
   check('every Hindi text keeps its values', Object.keys(hindi).length > 400 && !wrong.length, wrong.join(' | '));
+}
+
+{
+  const groups = [{ list: Array(43).fill(0) }, { list: Array(60).fill(0) }, { list: [0] }];
+  const sheets = courtPages(groups);
+  check('long courts go on with their heading, and no heading stands last', sheets.every((s) => s.length <= 45 && s[0].at === -1 && s.at(-1).at >= 0) && sheets.flat().filter((r) => r.at >= 0).length === 104 && sheets[2][0].more, sheets.map((s) => s.length).join());
+  check('one court needs no heading', courtPages([{ list: Array(46).fill(0) }]).map((s) => s.length).join() === '45,1');
 }
 
 const db = mkdtempSync(join(tmpdir(), 'case-diary-'));
@@ -282,6 +290,67 @@ try {
     await page.goto(URL + '/?tab=settings');
     await number('District Court, Room 7', '1');
     await number('District Court, Room 4', '2');
+    // No two courts share a number
+    {
+      const typeNo = async (court, n) => {
+        const box = await page.waitForSelector(`[aria-label="Serial no. of ${court}"]`);
+        await box.evaluate((e) => { e.focus(); e.select(); });
+        await page.keyboard.type(n);
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('.confirm');
+        return page.$eval('.confirm', (e) => e.innerText);
+      };
+      const numbers = (want) => page.waitForFunction((want) => ['Commercial Court', 'District Court, Room 4', 'District Court, Room 7'].map((c) => document.querySelector(`[aria-label="Serial no. of ${c}"]`).value).join() === want && !document.querySelector('.confirm'), {}, want).then(() => true, () => false);
+      const text = await typeNo('District Court, Room 4', '1');
+      await shot('75-same-number');
+      check('a number in use gives a pop-up naming its court', text.includes('Serial no. 1 is already used') && text.includes('It belongs to District Court, Room 7') && await fits(), text);
+      await tap('Cancel', '.confirm');
+      check('Cancel leaves both as they were', await numbers(',2,1'));
+      await typeNo('District Court, Room 4', '1');
+      await tap('Swap numbers', '.confirm');
+      check('the two can be swapped', await numbers(',1,2'));
+      await typeNo('Commercial Court', '1');
+      await tap('Use it here', '.confirm');
+      check('a court without a number can take it over', await numbers('1,,2'));
+      await number('Commercial Court', '');
+      await number('District Court, Room 7', '1');
+      await number('District Court, Room 4', '2');
+      await page.reload();
+      check('the numbers are kept', await numbers(',2,1'));
+    }
+    // The cases by court, on the screen and on paper
+    {
+      await page.goto(URL + '/?tab=cases');
+      await page.waitForSelector('.ledger li');
+      await page.evaluate(() => { window.prints = []; window.print = () => window.prints.push(document.title); });
+      const total = await page.$$eval('.ledger li', (l) => l.length);
+      const paperRows = () => page.$$eval('.printout tbody tr', (l) => l.map((e) => e.classList.contains('court-head') ? `# ${e.textContent}` : e.children[2].textContent));
+      await tap('By court', '.views');
+      await page.waitForSelector('.rows.courts li');
+      const rows = await page.$$eval('.rows.courts li', (l) => l.map((e) => [e.querySelector('b').textContent, parseInt(e.querySelector('small').textContent)]));
+      check('the courts show how many cases each has, in his order', rows[0][0] === 'District Court, Room 7' && rows[1][0] === 'District Court, Room 4' && rows.reduce((n, r) => n + r[1], 0) === total && await fits(), JSON.stringify([rows, total]));
+      check('nothing is laid out for paper before he prints', !(await page.$('.printout')));
+      await shot('72-by-court');
+      await tap('Print all', '.court-heading');
+      const all = await paperRows();
+      check('all courts print, each under its heading with the count', all[0] === '# District Court, Room 7: 1 case' && all.filter((r) => r[0] === '#').length === rows.length && all.length === rows.length + total && (await page.evaluate(() => window.prints[0])).startsWith('Cases by court'), all.join('|'));
+      await page.emulateMediaType('print');
+      const seen = await page.evaluate(() => [...document.querySelectorAll('.topbar, .tabbar, .search, .views, .rows.courts, .court-heading, .paper')].filter((e) => e.getClientRects().length).map((e) => e.className));
+      check('only the page itself is printed', seen.length > 0 && seen.every((c) => c === 'paper'), seen.join('|'));
+      await page.emulateMediaType();
+      const pdf = Buffer.from(await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+      check('it is one Legal page', (pdf.match(/\/Type\s*\/Page\b/g) ?? []).length === 1 && /MediaBox\s*\[0 0 612 1008\]/.test(pdf));
+      if (process.env.SHOTS) { await page.setViewport({ width: 816, height: 1344 }); await page.reload(); await page.waitForSelector('.ledger li'); await page.evaluate(() => { window.prints = []; window.print = () => window.prints.push(document.title); }); await tap('By court', '.views'); await tap('Print all', '.court-heading'); await page.emulateMediaType('print'); await shot('73-court-paper'); await page.emulateMediaType(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await page.reload(); await page.waitForSelector('.ledger li'); await page.evaluate(() => { window.prints = []; window.print = () => window.prints.push(document.title); }); await tap('By court', '.views'); }
+      await (await page.waitForSelector('[aria-label="Print District Court, Room 4"]')).evaluate((e) => e.click());
+      check('one court prints alone', (await paperRows()).join('|').includes('Sharma Property Dispute') && !(await paperRows()).some((r) => r[0] === '#') && (await page.$eval('.printout h1', (e) => e.textContent)) === 'District Court, Room 4' && (await page.evaluate(() => window.prints.at(-1))).startsWith('District Court, Room 4'), (await paperRows()).join('|'));
+      await tap('District Court, Room 4', '.rows.courts');
+      await page.waitForSelector('.ledger li');
+      check('a court opens its cases', (await page.$$eval('.ledger strong', (l) => l.map((e) => e.textContent))).join('|') === 'Sharma Property Dispute' && (await page.$eval('.court-heading h2', (e) => e.textContent)) === 'District Court, Room 4' && await fits());
+      await shot('74-one-court');
+      await tap('By court', '.views');
+      check('and By court goes back to the courts', !!(await page.waitForSelector('.rows.courts li')));
+      await page.goto(URL + '/?tab=settings');
+    }
     const listed = await page.$$eval('.rows li:has(.court-no) b', (l) => l.map((e) => e.innerText));
     check('Settings lists the courts by number', listed.slice(0, 2).join('|') === 'District Court, Room 7|District Court, Room 4' && listed.length > 2 && await fits(), listed.join('|'));
     await shot('71-court-order');

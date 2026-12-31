@@ -366,7 +366,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
-          <CasesTab cases={cases} onOpen={openCase} onAdd={() => setOpen({ sheet: 'case' })} onImport={() => setOpen({ sheet: 'import' })} />
+          <CasesTab active={!current && tab === 'cases'} cases={cases} onOpen={openCase} onAdd={() => setOpen({ sheet: 'case' })} onImport={() => setOpen({ sheet: 'import' })} />
         </div>
       </main>
 

@@ -133,13 +133,26 @@ export async function saveCourt(old: string | null, name: string) {
   });
 }
 
-/** The place of a court in the Diary and on paper, or null for none */
-export async function placeCourt(name: string, place: number | null) {
+/** The place of a court in the Diary and on paper, or null for none. No two courts share one: with `swap` the other court gets this one's old number. */
+export async function placeCourt(name: string, place: number | null, swap = false) {
   return run(async () => {
     const court = await courtName(name);
     if (!court) throw new Invalid('That entry no longer exists.');
     if (place !== null && !(Number.isInteger(place) && place >= 1 && place <= 999)) throw new Invalid('Enter a number from 1 to 999.');
-    await query('update courts set place=$2 where lower(name)=lower($1)', [court, place]);
+    if (swap === true && place !== null)
+      return void (await query(
+        `update courts set place = case
+           when lower(name)=lower($1) then $2::integer
+           when id=(select min(id) from courts where place=$2 and lower(name)<>lower($1)) then (select place from courts where lower(name)=lower($1))
+         end where lower(name)=lower($1) or place=$2`,
+        [court, place],
+      ));
+    const saved = await query(
+      `update courts set place=$2::integer where lower(name)=lower($1)
+         and not exists (select 1 from courts where place=$2::integer and lower(name)<>lower($1)) returning id`,
+      [court, place],
+    );
+    if (!saved.length) throw new Invalid('Another court already has this serial no.');
   });
 }
 

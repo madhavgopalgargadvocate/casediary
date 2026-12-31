@@ -238,8 +238,24 @@ Oldest first⇒पुराने पहले
 Name A to Z⇒नाम A से Z
 Name Z to A⇒नाम Z से A
 Next court date⇒अगली तारीख
+All cases⇒सभी केस
+By court⇒कोर्ट के अनुसार
+Cases by court⇒कोर्ट के अनुसार केस
+{0} court⇒{0} कोर्ट
+{0} courts⇒{0} कोर्ट
+Print all⇒सभी प्रिंट करें
+Print {0}⇒{0} प्रिंट करें
+No.⇒क्र.
+(continued)⇒(जारी)
 Court by serial no.⇒कोर्ट क्रम से
 Serial no. of {0}⇒{0} का क्रम
+Another court already has this serial no.⇒यह क्रम नंबर पहले से दूसरे कोर्ट का है।
+Serial no. {0} is already used⇒क्रम नंबर {0} पहले से लगा है
+It belongs to {0}. Two courts cannot have the same number.⇒यह {0} का है। दो कोर्ट का एक ही नंबर नहीं हो सकता।
+If you swap, {0} gets no. {1}.⇒बदलने पर {0} का नंबर {1} हो जाएगा।
+If you use it here, {0} will have no number.⇒यहां लगाने पर {0} बिना नंबर का रह जाएगा।
+Swap numbers⇒नंबर आपस में बदलें
+Use it here⇒यहां लगाएं
 Order of courts saved⇒कोर्ट का क्रम सेव हो गया
 Enter a number from 1 to 999.⇒1 से 999 तक का नंबर लिखें।
 Give each court a serial no. The Diary and the print follow it: court 1 first, then 2. Courts without a number come after, A to Z.⇒हर कोर्ट को क्रम नंबर दें। डायरी और प्रिंट उसी क्रम में आएंगे: पहले 1, फिर 2। बिना नंबर वाले कोर्ट बाद में, A से Z।
