@@ -111,7 +111,7 @@ export type CourtGroup = { court: string; list: { c: Case; next?: Hearing; last?
 const shortDate = (h?: Hearing) => h && `${dayMonth(h)}/${h.date.slice(2, 4)}`;
 
 /** The cases of one court, or of every court under its own heading */
-export function CourtPrintout({ groups, paper, measure }: { groups: CourtGroup[]; paper: Paper; measure: Measure }) {
+export function CourtPrintout({ title: given, groups, paper, measure }: { /** Instead of the court's name, which then gets its heading */ title?: string; groups: CourtGroup[]; paper: Paper; measure: Measure }) {
   const name = (g: CourtGroup) => own(g.court) || tr('Court not entered');
   const count = (n: number) => trn(n, '{0} case', '{0} cases');
   const lines = groups.map((g) => g.list.map(({ c, next, last }, i) => ({
@@ -122,8 +122,8 @@ export function CourtPrintout({ groups, paper, measure }: { groups: CourtGroup[]
   const all = columns.reduce((a, b) => a + b);
   const start = new Map<CourtGroup, number>();
   groups.reduce((n, g) => { start.set(g, n); return n + g.list.length; }, 0);
-  const sheets = courtPages(groups);
-  const title = groups.length === 1 ? name(groups[0]) : tr('Cases by court');
+  const sheets = courtPages(groups, !!given || groups.length > 1);
+  const title = given ?? (groups.length === 1 ? name(groups[0]) : tr('Cases by court'));
   // A long court name gets smaller, so that the page number and the date keep their place
   const wide = (measure(title, true) * 14) / SIZE;
   return (

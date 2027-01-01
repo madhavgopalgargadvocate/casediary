@@ -270,6 +270,31 @@ Serial no.⇒क्रम सं.
 Show or hide⇒दिखाएं या छिपाएं
 Its rulings will no longer be found. You can bring it back from Settings, or add the new file.⇒इसकी रूलिंग खोज में नहीं आएंगी। इसे सेटिंग से वापस ला सकते हैं, या नई फ़ाइल जोड़ सकते हैं।
 Rulings are shown⇒रूलिंग दिख रही हैं
+Due list⇒ड्यू लिस्ट
+Nothing is due⇒कुछ बाकी नहीं है
+When a court date passes and its next date is not entered, the case comes here.⇒जब तारीख निकल जाए और अगली तारीख न भरी हो, तो वह केस यहां आता है।
+{0} case due⇒{0} केस बाकी
+{0} cases due⇒{0} केस बाकी
+The date has passed and the next date is not entered.⇒तारीख निकल गई है और अगली तारीख नहीं भरी है।
+No case of this court is due.⇒इस कोर्ट का कोई केस बाकी नहीं है।
+Kacha diary⇒कच्ची डायरी
+Kacha diary is shown⇒कच्ची डायरी दिख रही है
+Kacha diary is hidden⇒कच्ची डायरी छिपी है
+Kacha diary is hidden. Show it again in Settings.⇒कच्ची डायरी छिप गई। सेटिंग्स से फिर दिखाएं।
+Your rough notes in the Diary. Staff never see them. Hiding deletes nothing.⇒डायरी में आपके कच्चे नोट। स्टाफ को ये कभी नहीं दिखते। छिपाने से कुछ हटता नहीं।
+Only you see these notes. Staff never do.⇒ये नोट सिर्फ़ आपको दिखते हैं, स्टाफ को कभी नहीं।
+Search notes⇒नोट खोजें
+{0} note⇒{0} नोट
+{0} notes⇒{0} नोट
+New note⇒नया नोट
+Note⇒नोट
+Edit note⇒नोट बदलें
+Delete note⇒नोट हटाएं
+Note deleted⇒नोट हटाया गया
+Note saved⇒नोट सेव हो गया
+Write the note.⇒नोट लिखें।
+No note matches “{0}”.⇒“{0}” से कोई नोट नहीं मिला।
+Write anything rough here: a reminder, a point for arguments, a phone number.⇒यहां कुछ भी कच्चा लिखें: याद रखने की बात, बहस का बिंदु, फ़ोन नंबर।
 Rulings are hidden⇒रूलिंग छिपी हैं
 The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.⇒आपकी स्क्रीन पर रूलिंग टैब। स्टाफ को यह कभी नहीं दिखता। छिपाने से कुछ हटता नहीं।
 Serial numbers are shown⇒क्रम संख्या दिख रही है

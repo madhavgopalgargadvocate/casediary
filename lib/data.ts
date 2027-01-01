@@ -1,6 +1,6 @@
 import 'server-only';
 import { query } from './db';
-import type { Case, CaseFile, Deleted, Hearing, Payment, Role } from './types';
+import type { Case, CaseFile, Deleted, Hearing, Note, Payment, Role } from './types';
 
 function group<T extends { caseId: number }>(rows: T[]) {
   const map = new Map<number, T[]>();
@@ -29,6 +29,9 @@ export async function getDeleted(): Promise<Deleted[]> {
     union all
     select 'ruling', id, name, null, (created_at at time zone 'Asia/Kolkata')::date::text, deleted_at
       from rulings where deleted_at is not null
+    union all
+    select 'note', id, left(body, 80), null, note_date::text, deleted_at
+      from notes where deleted_at is not null
     order by deleted_at desc limit 50`);
   return rows.map((r) => ({ kind: r.kind, id: r.id, title: r.title, date: r.date, amount: r.amount }));
 }
@@ -94,6 +97,13 @@ export async function getPurposes(): Promise<string[]> {
 /** Hindi spellings put right by hand, as English word and Hindi word */
 export async function getSpellings(): Promise<[string, string][]> {
   return (await query('select word, hindi from spellings order by word')).map((r) => [r.word, r.hindi]);
+}
+
+/** The kacha diary. Empty for staff and while he has hidden it, so it does not reach the phone at all. */
+export async function getNotes(role: Role): Promise<Note[]> {
+  if (role !== 'owner') return [];
+  return (await query(`select id, note_date::text as date, body as text from notes
+    where deleted_at is null and (select show_notes from settings where id=1) order by note_date desc, id desc`)) as Note[];
 }
 
 /** The names of the important purposes */

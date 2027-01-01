@@ -270,7 +270,6 @@ try {
   await helper.goto(URL + '/?tab=settings');
   check('staff choose language and colours too', await helper.waitForFunction(() => document.body.innerText.includes('Language and colours')).then(() => true, () => false));
   check('staff have no switch for it', !(await helper.$('#rulings-switch')));
-  await helperSpace.close();
 
   // The order of the courts
   {
@@ -365,6 +364,68 @@ try {
     check('a court without a number comes after the others', (await onPaper()).join('|') === 'District Court, Room 4|District Court, Room 7');
     await page.goto(URL + '/?tab=settings');
     await number('District Court, Room 4', '');
+  }
+
+  // The due list and the kacha diary
+  {
+    await page.goto(URL + '/?tab=diary');
+    await tap('Due list', '.views');
+    await page.waitForSelector('.due li');
+    const names = await page.$$eval('.due li > button b', (l) => l.map((e) => e.textContent));
+    check('the due list has the case whose date passed, and no other', names.join('|') === 'Mehta Textiles Recovery' && await sees('1 case due') && await fits(), names.join('|'));
+    const rows = await page.$$eval('.printout tbody tr', (l) => l.map((e) => [...e.children].map((c) => c.textContent)));
+    check('it prints under its court, the next date left empty', rows.length === 2 && rows[0][0] === 'Commercial Court: 1 case' && rows[1][1] === '' && rows[1][2] === 'Mehta Textiles Recovery' && /^\d\d\/\d\d\/\d\d$/.test(rows[1][4]) && (await page.$eval('.printout h1', (e) => e.textContent)) === 'Due list', JSON.stringify(rows));
+    await shot('76-due');
+    await page.evaluate(() => { window.prints = []; window.print = () => window.prints.push(document.title); });
+    await tap('Print', '.due-heading');
+    check('Print opens the print window', (await page.evaluate(() => window.prints.join())).startsWith('Due list'));
+    await page.emulateMediaType('print');
+    const seen = await page.evaluate(() => [...document.querySelectorAll('.topbar, .tabbar, .views, .filters, .block, .paper')].filter((e) => e.getClientRects().length).map((e) => e.className));
+    check('only the due list is on the paper', seen.join() === 'paper', seen.join('|'));
+    await page.emulateMediaType();
+    await page.$eval('.due .next-form input[type=date]', (e) => {
+      const d = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, d);
+      e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await tap('Save', '.due .next-form');
+    check('with its next date the case leaves the list', await sees('Nothing is due'));
+
+    await tap('Kacha diary', '.views');
+    await tap('New note', '.due-heading');
+    await type('Note', 'Ask Mehta for the ledger copy');
+    await tap('Save', 'dialog');
+    await sees('Note saved');
+    await page.click('.tabbar .add');
+    await type('Note', 'गवाह को सोमवार बुलाना');
+    await tap('Save', 'dialog');
+    await page.waitForFunction(() => document.querySelectorAll('.notes li').length === 2 && !document.querySelector('dialog'));
+    check('notes are saved, newest first', (await page.$eval('.notes li', (e) => e.innerText)).includes('गवाह') && await fits());
+    await shot('77-kacha');
+    await (await page.waitForSelector('[aria-label="Search notes"]')).type('ledger');
+    await page.waitForFunction(() => document.querySelectorAll('.notes li').length === 1);
+    await tap('Ask Mehta', '.notes');
+    await type('Note', 'Ledger copy received');
+    await tap('Save', 'dialog');
+    check('a note can be changed', await sees('Ledger copy received'));
+    await tap('Ledger copy received', '.notes');
+    await tap('Delete note', 'dialog');
+    await sees('Note deleted');
+    await tap('Undo', '.toast');
+    check('a deleted note comes back', await sees('Ledger copy received'));
+    const staffHas = await helper.goto(URL + '/?tab=diary').then(() => helper.waitForSelector('.views')).then(() => helper.evaluate(() => [document.querySelector('.views').innerText, document.documentElement.innerHTML.includes('Ledger copy')]));
+    check('staff have the due list but never the notes', staffHas[0].includes('Due list') && !staffHas[0].includes('Kacha') && !staffHas[1], staffHas.join());
+    await helperSpace.close();
+    await tap('Hide', '.due-heading');
+    check('he can hide the kacha diary', await sees('Kacha diary is hidden') && !(await page.$eval('.views', (e) => e.innerText)).includes('Kacha'));
+    await page.goto(URL + '/?tab=settings');
+    await page.waitForSelector('#notes-switch');
+    check('hidden notes do not reach the phone', !(await page.content()).includes('Ledger copy'));
+    await page.$eval('#notes-switch', (e) => e.click());
+    await sees('Kacha diary is shown');
+    await tap('Diary', '.tabbar');
+    await tap('Kacha diary', '.views');
+    check('and show it again with every note', await sees('Ledger copy received') && await sees('गवाह को सोमवार'));
   }
 
   // The owner hides the tab from himself

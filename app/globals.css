@@ -142,6 +142,13 @@ select {
 .found { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 var(--gap) 6px; color: var(--soft); font-size: 15px; }
 .found .when { min-height: 44px; }
 .views { margin: 0 var(--gap) 12px; }
+.views.on-cover { position: relative; margin: -1px 0; padding: 5px var(--gap) 13px; border-radius: 0; background: var(--cover); box-shadow: 0 0 0 100vmax var(--cover); clip-path: inset(0 -100vmax); }
+.on-cover button { background: rgb(255 255 255 / .14); color: #fff; font-size: 15px; white-space: nowrap; }
+.views.on-cover [aria-pressed='true'] { background: #fff; color: #6b1326; }
+.on-cover :focus-visible { outline-color: #fff; }
+.due-filter { padding-top: 14px; padding-bottom: 0; }
+.due-heading { flex-wrap: wrap; }
+.notes button > span { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .court-heading { padding: 0 var(--gap); flex-wrap: wrap; }
 .court-heading h2 { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .rows.courts { margin: 0 var(--gap); }

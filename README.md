@@ -15,6 +15,8 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Print:** a day on Legal (or A4) paper with 45 rows a page, empty ones to write in. Purpose gets the spare width; long texts shrink to 70 percent before they take a second line.
 - **Order of courts:** a serial number beside each court in Settings, never the same for two courts. The Diary, the print and the WhatsApp list follow it; courts without a number come after, A to Z.
 - **Cases by court:** the Cases tab lists the courts with how many cases each has. Open a court to see its cases, and print one court or all of them. Search and filters count here too.
+- **Due list:** in the Diary. Cases whose date has passed without a next date, court by court. Enter the next date there, or print the list with the next date left empty.
+- **Kacha diary:** rough notes by date in the Diary, with search and voice. Hide and show it with one button. Owner only.
 - **Purposes:** a list in Settings to choose from in every case and court date, starting with the usual ones. Star the important ones: a day with 4 of them turns orange in the Diary, with 5 red, and the app asks before one more is added.
 - **Import from the eCourts app (free):** reads the file made by Export in the official eCourts Services app (`myCases.txt`), adds the cases, and on later imports brings their new dates. Owner only.
 - **Find on eCourts (optional, paid):** in New case, searches ecourtsindia.com by party, advocate, case no. or CNR, and fills in the names, CNR, case no., next date, purpose and details. Owner only.

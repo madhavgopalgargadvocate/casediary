@@ -58,13 +58,16 @@ export type Case = {
 };
 
 export type Deleted = { kind: Kind; id: number; title: string; date: string; amount: number | null };
-export type Kind = 'case' | 'payment' | 'hearing' | 'file' | 'ruling';
+export type Kind = 'case' | 'payment' | 'hearing' | 'file' | 'ruling' | 'note';
+
+/** A rough note of the kacha diary */
+export type Note = { id: number; date: string; text: string };
 
 /** Staff see cases, court dates and papers, but nothing about money. */
 export type Role = 'owner' | 'staff';
 
 export type Done = { ok: true } | { ok: false; error: string };
-export type Result = { ok: true; cases: Case[]; courts?: string[]; courtNos?: Record<string, number>; purposes?: string[]; stars?: string[]; id?: number } | { ok: false; error: string };
+export type Result = { ok: true; cases: Case[]; courts?: string[]; courtNos?: Record<string, number>; purposes?: string[]; stars?: string[]; notes?: Note[]; id?: number } | { ok: false; error: string };
 
 /** A Word file of rulings, without its text */
 export type RulingFile = { id: number; name: string; entries: number; date: string };

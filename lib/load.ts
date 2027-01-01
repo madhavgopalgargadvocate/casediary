@@ -24,3 +24,9 @@ export function overfills(cases: Case[], stars: string[], day: string, purpose: 
   if (old?.date === day && (!star || isStar(stars, old.purpose))) return false;
   return important(cases, stars, day, old?.id).length + (star ? 1 : 0) >= FULL;
 }
+
+/** The due list: dates that have passed, still open, with no later date for the case. The oldest first. */
+export const dueDates = (cases: Case[], now: string) =>
+  cases
+    .flatMap((c) => c.hearings.filter((h) => h.date < now && !h.closed && !c.hearings.some((x) => x.date > h.date)).map((h) => ({ c, h })))
+    .sort((a, b) => a.h.date.localeCompare(b.h.date) || a.h.id - b.h.id);

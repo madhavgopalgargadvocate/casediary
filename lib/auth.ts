@@ -154,7 +154,7 @@ export async function signOutOthers() {
 
 export async function getProfile(role: Role) {
   const [row] = await query(
-    `select owner_name as name, upi_id as upi, auto_check as auto, show_serial as "showSerial", show_rulings as "showRulings", staff_on as "staffOn", staff_pin_hash is not null as "staffPin"
+    `select owner_name as name, upi_id as upi, auto_check as auto, show_serial as "showSerial", show_rulings as "showRulings", show_notes as "showNotes", staff_on as "staffOn", staff_pin_hash is not null as "staffPin"
      from settings where id=1`,
   );
   const owner = role === 'owner';
@@ -166,6 +166,7 @@ export async function getProfile(role: Role) {
     staffOn: owner && (row?.staffPin || /^\d{6}$/.test(process.env.STAFF_PIN ?? '')) ? !!row?.staffOn : null,
     showSerial: owner && !!row?.showSerial,
     showRulings: owner && row?.showRulings !== false,
+    showNotes: owner && row?.showNotes !== false,
     /** Null until the ecourtsindia.com key is added */
     autoCheck: owner && process.env.ECOURTS_API_KEY ? !!row?.auto : null,
   };

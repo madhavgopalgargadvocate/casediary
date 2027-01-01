@@ -6,9 +6,9 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { addDays, fullDate, lastMonths, longDate, monthName, promiseWhen, showMobile, today, weekday } from '@/lib/format';
 import { dayListLink } from '@/lib/share';
 import type { Case, Hearing, Result } from '@/lib/types';
-import { FULL, isStar, loadOf } from '@/lib/load';
+import { dueDates, FULL, isStar, loadOf } from '@/lib/load';
+import { DateRow } from './DateRow';
 import { DaySheet, type Entry } from './DaySheet';
-import { NextForm } from './Forms';
 import { PaperPick, Printout, printPage, usePaper } from './Printout';
 import { courtNow, CourtPick, inCourt, Pick, useCourtOrder } from './Filters';
 import { Courts, Icon, Room } from './ui';
@@ -59,7 +59,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   const all = every.filter((e) => inCourt(e.h.court, court));
   const on = (d: string) => all.filter((e) => e.h.date === d);
   const todays = every.filter((e) => e.h.date === now);
-  const missed = all.filter((e) => e.h.date < now && !e.h.closed && !e.next);
+  const missed = dueDates(cases, now).filter((e) => inCourt(e.h.court, court));
   const coming = all.filter((e) => e.h.date > now && !e.h.closed);
   const next = every.find((e) => e.h.date > now && !e.h.closed);
 
@@ -68,24 +68,7 @@ export function Diary({ cases, filter, onFilter, picked, send, onPick, onOpen, o
   const length = Number(addDays(shift(month, 1) + '-01', -1).slice(8));
   const dates = Array.from({ length }, (_, i) => addDays(first, i));
 
-  // Only for dates still open
-  const row = ({ c, h }: Entry) => {
-    return (
-    <li key={h.id}>
-      <button onClick={() => onOpen(c.id)}>
-        <span>
-          <b>{own(c.name)}</b>
-          <small><span className={h.date < now ? 'warn' : undefined}>{h.date < now ? '' : `${promiseWhen(h.date, now)} · `}{longDate(h.date)}</span></small>
-          <small>{[own(h.court), isStar(stars, h.purpose) ? `★ ${own(h.purpose)}` : own(h.purpose)].filter(Boolean).join(' · ')}</small>
-          {h.source === 'ecourts' && <small>{tr('From eCourts')}</small>}
-        </span>
-        {h.date > now && <span className="end"><Icon name="forward" size={18} /></span>}
-      </button>
-      {h.date <= now && <button className="chip" onClick={() => onClose(c, h)} aria-label={tr('After court: {0}', own(c.name))}>{tr('After court')}</button>}
-      {h.date <= now && <NextForm cases={cases} of={c} item={h} send={send} onSaved={onNext} />}
-    </li>
-    );
-  };
+  const row = ({ c, h }: Entry) => <DateRow key={h.id} c={c} h={h} cases={cases} send={send} onOpen={onOpen} onClose={onClose} onNext={onNext} />;
 
   const courtOrder = useCourtOrder();
   // The screen, the paper and the WhatsApp list all stand in this order.

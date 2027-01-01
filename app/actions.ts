@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getRole, isOwner, linkToken, setPin, setStaffOn, setStaffPin, signIn, signOut, signOutOthers } from '@/lib/auth';
 import { sendAlert, tomorrowAlert } from '@/lib/alerts';
-import { casesFor, getCases, getCourtNos, getCourts, getDeleted, getPurposes, getSpellings, getStars } from '@/lib/data';
+import { casesFor, getCases, getCourtNos, getCourts, getDeleted, getNotes, getPurposes, getSpellings, getStars } from '@/lib/data';
 import { query } from '@/lib/db';
 import { addDays, cleanCnr, cleanMobile, isDay, isUpi, today } from '@/lib/format';
 import { checkCases, courtStates, fillIn, lookUp, searchCases, takeEcourtsDate, type Search } from '@/lib/ecourtsindia';
@@ -50,8 +50,8 @@ async function run(change?: () => Promise<number | void>, allow: Role = 'owner')
   if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    const [cases, courts, purposes, stars, courtNos] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars(), getCourtNos()]);
-    return { ok: true, cases, courts, courtNos, purposes, stars, id };
+    const [cases, courts, purposes, stars, courtNos, notes] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars(), getCourtNos(), getNotes(role)]);
+    return { ok: true, cases, courts, courtNos, purposes, stars, notes, id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     console.error(error);
@@ -558,11 +558,28 @@ export async function saveSpellings(list: [string, string][]): Promise<{ ok: tru
   return { ok: true, spellings: await getSpellings() };
 }
 
-/** Shows or hides the serial numbers of the cases, or the Rulings tab. */
-export async function setShown(what: 'serial' | 'rulings', on: boolean): Promise<Done> {
+/** Shows or hides the serial numbers of the cases, the Rulings tab or the kacha diary. */
+export async function setShown(what: 'serial' | 'rulings' | 'notes', on: boolean): Promise<Done> {
   if (!(await isOwner())) redirect('/login');
-  await query(`update settings set ${what === 'rulings' ? 'show_rulings' : 'show_serial'}=$1 where id=1`, [on === true]);
+  await query(`update settings set ${what === 'notes' ? 'show_notes' : what === 'rulings' ? 'show_rulings' : 'show_serial'}=$1 where id=1`, [on === true]);
   return { ok: true };
+}
+
+/** A rough note of the kacha diary, a new one or a changed one */
+export async function saveNote(input: { id?: number; key: string; text: string; date: string }) {
+  return run(async () => {
+    const values = [text(input.text, 10000), date(input.date)];
+    if (!values[0]) throw new Invalid('Write the note.');
+    if (input.id !== undefined)
+      return found(await query('update notes set body=$1, note_date=$2::date, updated_at=now() where id=$3 and deleted_at is null returning id', [...values, whole(input.id)]));
+    return found(
+      await query(
+        `insert into notes (body, note_date, client_key) values ($1,$2::date,$3)
+         on conflict (client_key) do update set body=excluded.body, note_date=excluded.note_date returning id`,
+        [...values, key(input.key)],
+      ),
+    );
+  });
 }
 
 type Subscription = { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
@@ -645,7 +662,7 @@ export async function calendarLink(kind: 'promise' | 'hearing', id: number) {
 /** Nothing is erased: a deleted entry is hidden, so Undo can bring it back. */
 export async function setDeleted(kind: Kind, id: number, deleted: boolean) {
   return run(async () => {
-    const tables = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files', ruling: 'rulings' };
+    const tables = { case: 'cases', payment: 'payments', hearing: 'hearings', file: 'files', ruling: 'rulings', note: 'notes' };
     const table = Object.hasOwn(tables, kind) ? tables[kind] : null;
     if (!table) throw new Invalid('That entry was not found.');
     found(

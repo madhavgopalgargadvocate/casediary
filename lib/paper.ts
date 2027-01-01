@@ -47,10 +47,9 @@ export function layout(lines: Line[], measure: Measure, paper: Paper, date = DAT
 }
 
 /** Rows for a list by court: a heading for each court, again on the next page when the court goes on there */
-export function courtPages<G extends { list: unknown[] }>(groups: G[]) {
+export function courtPages<G extends { list: unknown[] }>(groups: G[], heads = groups.length > 1) {
   type Row = { group: G; at: number; more: boolean };
   const out: Row[][] = [[]];
-  const heads = groups.length > 1;
   for (const group of groups) {
     // A heading never stands alone at the foot of a page
     if (heads && out.at(-1)!.length > ROWS - 2) out.push([]);

@@ -4,11 +4,11 @@ import { own } from '@/lib/names';
 import { setLang, tr, trn, type Lang, type Theme } from '@/lib/i18n';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, starPurpose, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
+import { calendarLink, checkEcourts, refresh, removeCourt, removePurpose, starPurpose, setShown, setDeleted, useEcourtsDate as takeEcourtsDate } from '@/app/actions';
 import { hourNow, longDate, niceDate, rupees, today } from '@/lib/format';
-import type { Case, CaseFile, Hearing, Kind, Payment, Result, Role } from '@/lib/types';
+import type { Case, CaseFile, Hearing, Kind, Note, Payment, Result, Role } from '@/lib/types';
 import { setSpellings } from '@/lib/names';
-import { important, overfills } from '@/lib/load';
+import { dueDates, important, overfills } from '@/lib/load';
 import { CaseDetail } from './CaseDetail';
 import { CasesTab } from './CasesTab';
 import { prepareFile } from '@/lib/compress';
@@ -17,6 +17,8 @@ import { CaseSheet, CloseSheet, CollectSheet, CourtSheet, FileSheet, HearingShee
 import { ImportSheet } from './ImportSheet';
 import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
+import { DueList } from './DueList';
+import { Kacha, NoteSheet } from './Kacha';
 import { Rulings } from './Rulings';
 import { datesFor, keepAlerts, Settings, usedBy } from './Settings';
 import { Confirm, CourtNos, Courts, HideAmounts, Icon, Purposes, Room, Staff } from './ui';
@@ -32,6 +34,7 @@ type Open =
   | { sheet: 'court'; court: string | null }
   | { sheet: 'purpose'; purpose: string | null }
   | { sheet: 'spelling'; word: string }
+  | { sheet: 'note'; note?: Note }
   | { sheet: 'import' }
   | { sheet: 'upi' }
   | { sheet: 'name' }
@@ -54,7 +57,7 @@ const greeting = () => {
   return h < 12 ? tr('Good morning') : h < 17 ? tr('Good afternoon') : tr('Good evening');
 };
 
-export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialCourtNos, initialPurposes, initialStars, profile, alertKey, version }: {
+export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialCourtNos, initialPurposes, initialStars, initialNotes, profile, alertKey, version }: {
   lang: Lang;
   theme: Theme;
   initialSpellings: [string, string][];
@@ -63,7 +66,8 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   initialCourtNos: Record<string, number>;
   initialPurposes: string[];
   initialStars: string[];
-  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean };
+  initialNotes: Note[];
+  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean; showNotes: boolean };
   alertKey: string;
   /** Changes with every update of the app */
   version: string;
@@ -74,6 +78,10 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   const [allCases, setCases] = useState(initial);
   const [showSerial, setShowSerial] = useState(profile.showSerial);
   const [showRulings, setShowRulings] = useState(profile.showRulings);
+  const [showNotes, setShowNotes] = useState(profile.showNotes);
+  const [notes, setNotes] = useState(initialNotes);
+  const [diaryView, setDiaryView] = useState<'diary' | 'due' | 'kacha'>('diary');
+  const view = diaryView === 'kacha' && !showNotes ? 'diary' : diaryView;
   // Without its number a case looks as it does for staff, on every screen and in the search
   const cases = useMemo(() => (showSerial ? allCases : allCases.map((c) => ({ ...c, no: 0 }))), [allCases, showSerial]);
   const [courts, setCourts] = useState(initialCourts);
@@ -146,7 +154,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
     // An app left open for days must not show old figures.
     const onShow = () => {
       if (document.visibilityState !== 'visible') return;
-      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.courtNos) setCourtNos(r.courtNos); if (r.purposes) setPurposes(r.purposes); if (r.stars) setStars(r.stars); } }).catch(() => {});
+      refresh().then((r) => { if (r?.ok) { setCases(r.cases); if (r.courts) setCourts(r.courts); if (r.courtNos) setCourtNos(r.courtNos); if (r.purposes) setPurposes(r.purposes); if (r.stars) setStars(r.stars); if (r.notes) setNotes(r.notes); } }).catch(() => {});
       // After an update the app loads itself again, but never while something is being typed.
       fetch('/api/version', { cache: 'no-store' })
         .then(async (r) => {
@@ -182,6 +190,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
       if (r.courtNos) setCourtNos(r.courtNos);
       if (r.purposes) setPurposes(r.purposes);
       if (r.stars) setStars(r.stars);
+      if (r.notes) setNotes(r.notes);
       done(r.id);
       return null;
     } catch {
@@ -216,13 +225,27 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
     setOpen(null);
     const error = await send(() => setDeleted(kind, id, true), () => {
       if (kind === 'case') closeCase();
-      say({ case: tr('Case deleted'), payment: tr('Payment deleted'), hearing: tr('Court date deleted'), file: tr('File deleted'), ruling: tr('File deleted') }[kind], async () => {
+      say({ case: tr('Case deleted'), payment: tr('Payment deleted'), hearing: tr('Court date deleted'), file: tr('File deleted'), ruling: tr('File deleted'), note: tr('Note deleted') }[kind], async () => {
         const problem = await send(() => setDeleted(kind, id, false), () => { say(tr('Restored')); setRulingsChanged((n) => n + 1); });
         if (problem) say(problem);
       });
       if (kind === 'ruling') { if (reading) closeCase(); setRulingsChanged((n) => n + 1); }
     });
     if (error) say(error);
+  }
+
+  /** Shows or hides the kacha diary. While hidden its notes are not on this phone either. */
+  async function showKacha(on: boolean) {
+    try {
+      await setShown('notes', on);
+      if (on) await send(() => refresh(), () => {});
+      else setNotes([]);
+      setShowNotes(on);
+      if (on) say(tr('Kacha diary is shown'));
+      else { setDiaryView('diary'); say(tr('Kacha diary is hidden. Show it again in Settings.'), () => showKacha(true)); }
+    } catch {
+      say(tr('Not saved. Check the internet connection.'));
+    }
   }
 
   async function dropCourt(court: string) {
@@ -291,9 +314,12 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   // The plus button adds what the screen is about.
   function add() {
     if (tab === 'rulings') document.getElementById('word-file')?.click();
+    else if (tab === 'diary' && view === 'kacha') setOpen({ sheet: 'note' });
     else if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
     else setOpen({ sheet: 'case' });
   }
+
+  const due = tab === 'diary' ? dueDates(cases, today()).length : 0;
 
   const toggleHidden = () => {
     localStorage.setItem('hide-amounts', hidden ? '0' : '1');
@@ -354,15 +380,26 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
         ) : tab === 'overview' ? (
           <Overview cases={cases} court={overviewCourt} onCourt={setOverviewCourt} owner={owner} upi={upi} onOpen={openCase} />
         ) : tab === 'diary' ? (
-          <Diary cases={cases} filter={diaryFilter} onFilter={setDiaryFilter} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
+          <>
+          <div className="views segments on-cover">
+            <button aria-pressed={view === 'diary'} onClick={() => setDiaryView('diary')}>{tr('Diary')}</button>
+            <button aria-pressed={view === 'due'} onClick={() => setDiaryView('due')}>{tr('Due list')}{due > 0 && ` (${due})`}</button>
+            {showNotes && <button aria-pressed={view === 'kacha'} onClick={() => setDiaryView('kacha')}>{tr('Kacha diary')}</button>}
+          </div>
+          {view === 'due' ? (
+            <DueList cases={cases} send={send} onOpen={openCase} onNext={(next) => say(tr('Next date {0}', longDate(next)))} onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
+          ) : view === 'kacha' ? (
+            <Kacha notes={notes} onNote={(note) => setOpen({ sheet: 'note', note })} onHide={() => showKacha(false)} />
+          ) : <Diary cases={cases} filter={diaryFilter} onFilter={setDiaryFilter} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
             say={say}
             onNext={(next) => say(tr('Next date {0}', longDate(next)))}
-            onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
+            onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />}
+          </>
         ) : tab === 'rulings' ? (
           <Rulings doc={reading} at={params.has('at') ? Number(params.get('at')) : null} changed={rulingsChanged} say={say} onRead={read} onAsk={setAsk} onAsked={() => setAsk(null)}
             onDelete={(file) => setAsk({ title: tr('Delete {0}?', own(file.name)), text: tr('Its rulings will no longer be found. You can bring it back from Settings, or add the new file.'), action: tr('Delete'), onYes: () => remove('ruling', file.id) })} />
         ) : tab === 'settings' ? (
-          <Settings spellings={spellings} onSpelling={(word) => setOpen({ sheet: 'spelling', word })} lang={lang} theme={theme} showSerial={showSerial} onShowSerial={setShowSerial} showRulings={showRulings} onShowRulings={setShowRulings} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
+          <Settings spellings={spellings} onSpelling={(word) => setOpen({ sheet: 'spelling', word })} lang={lang} theme={theme} showSerial={showSerial} onShowSerial={setShowSerial} showRulings={showRulings} onShowRulings={setShowRulings} showNotes={showNotes} onShowNotes={showKacha} cases={cases} onCourt={(court) => setOpen({ sheet: 'court', court })} onPurpose={(purpose) => setOpen({ sheet: 'purpose', purpose })} onStar={star} staffOn={staffOn} onStaffOn={setStaffOn} owner={owner} upi={upi} autoCheck={autoCheck} onAutoCheck={setAutoCheck} alertKey={alertKey} send={send} say={say} onOpen={(sheet) => setOpen({ sheet })} onAsk={setAsk} onAsked={() => setAsk(null)} />
         ) : null}
         {/* Stays mounted, so the search text survives opening a case */}
         <div hidden={!!current || tab !== 'cases'}>
@@ -378,7 +415,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
           <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => showTab('diary')}>
             <Icon name="diary" />{tr('Diary')}
           </button>
-          <button className="add" onClick={add} aria-label={tab === 'rulings' ? tr('Add Word file') : tab === 'diary' && cases.length ? tr('New court date') : tr('New case')}><Icon name="plus" size={28} /></button>
+          <button className="add" onClick={add} aria-label={tab === 'rulings' ? tr('Add Word file') : tab === 'diary' && view === 'kacha' ? tr('New note') : tab === 'diary' && cases.length ? tr('New court date') : tr('New case')}><Icon name="plus" size={28} /></button>
           {showRulings && <button aria-current={tab === 'rulings' ? 'page' : undefined} onClick={() => showTab('rulings')}>
             <Icon name="book" />{tr('Rulings')}
           </button>}
@@ -452,6 +489,10 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
       )}
       {open?.sheet === 'spelling' && (
         <SpellingSheet word={open.word} onClose={close} onSaved={(list) => { setSpellingList(list); close(); say(tr('Spelling saved')); }} />
+      )}
+      {open?.sheet === 'note' && (
+        <NoteSheet note={open.note} send={send} onClose={close} onDelete={() => open.note && remove('note', open.note.id)}
+          onSaved={() => { close(); say(tr('Note saved')); }} />
       )}
       {open?.sheet === 'import' && (
         <ImportSheet cases={cases} owner={owner} canFind={autoCheck !== null} send={send} onClose={close} onSaved={(text) => { close(); say(text); }} />

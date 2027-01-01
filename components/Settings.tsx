@@ -14,7 +14,7 @@ import { CourtNos, Courts, Purposes, Room, Icon, Staff } from './ui';
 
 export { keepAlerts };
 
-const NAMES = { case: 'Case', payment: 'Payment', hearing: 'Court date', file: 'File', ruling: 'Rulings' };
+const NAMES = { case: 'Case', payment: 'Payment', hearing: 'Court date', file: 'File', ruling: 'Rulings', note: 'Note' };
 
 /** How many cases stand in this court or had a date there */
 export const usedBy = (cases: Case[], court: string) =>
@@ -115,7 +115,7 @@ function Spellings({ list, onOpen }: { list: [string, string][]; onOpen: (word: 
   );
 }
 
-export function Settings({ spellings, onSpelling, lang, theme, showSerial, onShowSerial, showRulings, onShowRulings, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
+export function Settings({ spellings, onSpelling, lang, theme, showSerial, onShowSerial, showRulings, onShowRulings, showNotes, onShowNotes, cases, onCourt, onPurpose, onStar, staffOn, onStaffOn, owner, upi, autoCheck, onAutoCheck, alertKey, send, say, onOpen, onAsk, onAsked }: {
   lang: Lang;
   theme: Theme;
   spellings: [string, string][];
@@ -124,6 +124,8 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
   onShowSerial: (on: boolean) => void;
   showRulings: boolean;
   onShowRulings: (on: boolean) => void;
+  showNotes: boolean;
+  onShowNotes: (on: boolean) => void;
   cases: Case[];
   /** Opens one court of the list, or a new one */
   onCourt: (court: string | null) => void;
@@ -153,7 +155,7 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
   const { stars } = useContext(Room);
   const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ deleted: Deleted[]; bytes: number; files: number; limit: number; checks: number; checkNote: string } | null>(null);
-  const deleted = info?.deleted.filter((d) => showRulings || d.kind !== 'ruling');
+  const deleted = info?.deleted.filter((d) => (showRulings || d.kind !== 'ruling') && (showNotes || d.kind !== 'note'));
   const [failed, setFailed] = useState(false);
   const load = () => settingsInfo().then((i) => i && setInfo(i), () => setFailed(true));
   useEffect(() => { if (!staff) load(); }, [staff]);
@@ -291,6 +293,13 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
               <small>{tr('The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.')}</small>
             </div>
             <button className="chip" id="rulings-switch" onClick={() => show('rulings', !showRulings)}>{showRulings ? tr('Hide') : tr('Show')}</button>
+          </li>
+          <li>
+            <div className="info">
+              <b>{showNotes ? tr('Kacha diary is shown') : tr('Kacha diary is hidden')}</b>
+              <small>{tr('Your rough notes in the Diary. Staff never see them. Hiding deletes nothing.')}</small>
+            </div>
+            <button className="chip" id="notes-switch" onClick={() => onShowNotes(!showNotes)}>{showNotes ? tr('Hide') : tr('Show')}</button>
           </li>
         </ul>
       </section>
