@@ -2,10 +2,10 @@ import 'server-only';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { query } from './db';
+import { nextMidnight } from './format';
 import type { Role } from './types';
 
 const COOKIE = 'ledger_session';
-const DAYS = 30;
 
 function same(a: string, b: string) {
   const [x, y] = [Buffer.from(a), Buffer.from(b)];
@@ -50,7 +50,7 @@ export const isConfigured = async () => (await config()) !== null;
 
 const sign = (text: string, c: Login) => createHmac('sha256', c.key).update(text).digest('hex');
 
-/** Who is signed in, or null. A staff session begins with "s" and is signed with its own key. */
+/** Who is signed in, or null. Every session ends at midnight in India. A staff session begins with "s" and is signed with its own key. */
 export async function getRole(): Promise<Role | null> {
   const value = (await cookies()).get(COOKIE)?.value;
   if (!value) return null;
@@ -59,19 +59,22 @@ export async function getRole(): Promise<Role | null> {
   const login = role === 'staff' ? c?.staff : c;
   if (!login) return null;
   const [start, mac = ''] = value.split('.');
-  return same(mac, sign(start, login)) && Number(start.replace(/^s/, '')) > Date.now() ? role : null;
+  const end = Number(start.replace(/^s/, ''));
+  // One that would last beyond midnight is from before this rule
+  return same(mac, sign(start, login)) && end > Date.now() && end <= nextMidnight() ? role : null;
 }
 
 export const isOwner = async () => (await getRole()) === 'owner';
 
 async function startSession(login: Login, role: Role = 'owner') {
-  const start = `${role === 'staff' ? 's' : ''}${Date.now() + DAYS * 86400000}`;
+  const end = nextMidnight();
+  const start = `${role === 'staff' ? 's' : ''}${end}`;
   (await cookies()).set(COOKIE, `${start}.${sign(start, login)}`, {
     httpOnly: true,
     secure: !!process.env.VERCEL,
     sameSite: 'lax',
     path: '/',
-    maxAge: DAYS * 86400,
+    maxAge: Math.ceil((end - Date.now()) / 1000),
   });
 }
 

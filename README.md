@@ -28,6 +28,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Staff login:** a second PIN for staff, who see and update cases, court dates and papers. Amounts and descriptions are removed on the server, and staff cannot delete. They can add a case without an amount, which Ankur enters later. Ankur changes the PIN or turns it off in Settings.
 - **Evening alert:** at about 8 pm India time, tomorrow's court list and promised payments. Turned on in Settings.
 - **Overview:** total pending, this month's receipts, a six-month chart and who has waited longest.
+- **Nightly log out:** every login, Ankur's and staff, ends at 12 midnight India time. The PIN is needed again after that.
 - **Settings:** name, PIN, sign out other devices, Excel downloads and recently deleted entries.
 
 ## Run on your computer

@@ -304,6 +304,7 @@ AI chose the points. The rulings are from your own files. Check them before use.
 The AI key does not work. Check GROQ_API_KEY in Vercel.⇒AI की काम नहीं कर रही। Vercel में GROQ_API_KEY जांचें।
 The free AI limit is used up for now. Try again later.⇒AI की मुफ़्त सीमा अभी पूरी हो गई है। बाद में कोशिश करें।
 The AI did not answer. Try again in a moment.⇒AI से जवाब नहीं आया। थोड़ी देर में फिर कोशिश करें।
+Every night at 12 the app logs out by itself on all phones and computers.⇒रोज़ रात 12 बजे सभी फ़ोन और कंप्यूटर पर ऐप अपने आप लॉग आउट हो जाता है।
 Rulings are hidden⇒रूलिंग छिपी हैं
 The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.⇒आपकी स्क्रीन पर रूलिंग टैब। स्टाफ को यह कभी नहीं दिखता। छिपाने से कुछ हटता नहीं।
 Serial numbers are shown⇒क्रम संख्या दिख रही है

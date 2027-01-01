@@ -1,6 +1,7 @@
 // Rulings, voice, languages and colours, in Chrome at iPhone size on a throwaway local database.
 // Run `npm run build` first. Set SHOTS to a folder to keep screenshots.
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,7 @@ import { inHindi, setSpellings } from '../lib/names.ts';
 import { krutiToUnicode } from '../lib/kruti.ts';
 import { copyText, Library, pack, read } from '../lib/rulings.ts';
 import { courtPages } from '../lib/paper.ts';
+import { nextMidnight } from '../lib/format.ts';
 import { fit, spokenNumber } from '../lib/speech.ts';
 import { readWord } from '../lib/word.ts';
 
@@ -91,6 +93,8 @@ const RULINGS = [
   check('long courts go on with their heading, and no heading stands last', sheets.every((s) => s.length <= 45 && s[0].at === -1 && s.at(-1).at >= 0) && sheets.flat().filter((r) => r.at >= 0).length === 104 && sheets[2][0].more, sheets.map((s) => s.length).join());
   check('one court needs no heading', courtPages([{ list: Array(46).fill(0) }]).map((s) => s.length).join() === '45,1');
 }
+
+check('midnight is that of India', ['2027-01-01T18:29:59Z', '2027-01-01T18:30:00Z', '2026-12-31T20:00:00Z'].map((t) => new Date(nextMidnight(Date.parse(t))).toISOString()).join() === '2027-01-01T18:30:00.000Z,2027-01-02T18:30:00.000Z,2027-01-01T18:30:00.000Z');
 
 // Stands in for the AI
 const told = [];
@@ -464,6 +468,22 @@ try {
     await tap('Diary', '.tabbar');
     await tap('Kacha diary', '.views');
     check('and show it again with every note', await sees('Ledger copy received') && await sees('गवाह को सोमवार'));
+  }
+
+  // Every login ends at midnight
+  {
+    const cookie = (await page.cookies()).find((c) => c.name === 'ledger_session');
+    check('the login ends at midnight', Math.abs(cookie.expires * 1000 - nextMidnight()) < 5000 && Number(cookie.value.split('.')[0]) === nextMidnight(), cookie.value.split('.')[0]);
+    const open = async (end) => {
+      const mac = createHmac('sha256', `${'x'.repeat(40)}:482915`).update(String(end)).digest('hex');
+      return (await fetch(URL + '/', { redirect: 'manual', headers: { cookie: `ledger_session=${end}.${mac}` } })).status;
+    };
+    const tries = [await open(nextMidnight()), await open(nextMidnight() - 86400000), await open(Date.now() + 30 * 86400000)];
+    check('last night\'s login and the old 30 day ones are refused', tries.join() === '200,307,307', tries.join());
+    await page.goto(URL + '/');
+    await page.waitForSelector('.ledger li');
+    await page.evaluate(() => { window.before = true; const real = Date.now; Date.now = () => real() + 86400000; document.dispatchEvent(new Event('visibilitychange')); });
+    check('a screen left open overnight loads again', await page.waitForFunction(() => !window.before && document.querySelector('.ledger li')).then(() => true, () => false));
   }
 
   // The owner hides the tab from himself

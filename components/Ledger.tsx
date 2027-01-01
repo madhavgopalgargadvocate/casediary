@@ -57,7 +57,7 @@ const greeting = () => {
   return h < 12 ? tr('Good morning') : h < 17 ? tr('Good afternoon') : tr('Good evening');
 };
 
-export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialCourtNos, initialPurposes, initialStars, initialNotes, profile, alertKey, version }: {
+export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, initialCourtNos, initialPurposes, initialStars, initialNotes, profile, alertKey, left, version }: {
   lang: Lang;
   theme: Theme;
   initialSpellings: [string, string][];
@@ -69,6 +69,8 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   initialNotes: Note[];
   profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean; showNotes: boolean; ai: boolean };
   alertKey: string;
+  /** Milliseconds until the login ends at midnight, by the server's clock */
+  left: number;
   /** Changes with every update of the app */
   version: string;
 }) {
@@ -170,6 +172,16 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
       document.removeEventListener('visibilitychange', onShow);
       window.removeEventListener('popstate', onBack);
     };
+  }, []);
+
+  // At midnight the cases leave the screen and the PIN is asked again.
+  useEffect(() => {
+    const end = Date.now() + left;
+    const leave = () => { if (Date.now() >= end) window.location.reload(); };
+    const t = setTimeout(() => window.location.reload(), left + 1000);
+    // A phone that slept through midnight
+    document.addEventListener('visibilitychange', leave);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', leave); };
   }, []);
 
   useEffect(() => {

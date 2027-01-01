@@ -5,6 +5,12 @@ const ZONE = 'Asia/Kolkata';
 /** Today in India as YYYY-MM-DD, wherever the server runs. */
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: ZONE });
 
+/** The coming midnight in India, in milliseconds. India has no summer time. */
+export function nextMidnight(now = Date.now()) {
+  const ahead = 5.5 * 3600000;
+  return (Math.floor((now + ahead) / 86400000) + 1) * 86400000 - ahead;
+}
+
 export const hourNow = () =>
   Number(new Date().toLocaleString('en-GB', { timeZone: ZONE, hour: '2-digit', hour12: false }));
 

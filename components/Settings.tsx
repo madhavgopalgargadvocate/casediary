@@ -246,7 +246,7 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
           say(tr('Not logged out. Check the internet connection.'));
         });
       }}>{leaving ? tr('Logging out…') : tr('Log out')}</button>
-      <p className="soft">{tr('You will need the PIN to open the app again.')}</p>
+      <p className="soft">{tr('You will need the PIN to open the app again.')} {tr('Every night at 12 the app logs out by itself on all phones and computers.')}</p>
     </section>
   );
 
