@@ -440,9 +440,14 @@ small.warn, small .warn { font-size: 14px; }
 .rulings { padding: 0 var(--gap) 24px; display: grid; gap: 14px; }
 .rulings > .search, .finding { padding-inline: 0; }
 .rulings > .search > svg { left: 12px; }
-.rulings mark { background: #ffe08a; color: #1c1618; border-radius: 3px; }
+:is(.rulings, .case-rulings) mark { background: #ffe08a; color: #1c1618; border-radius: 3px; }
 .rulings h2 { font-size: 17px; }
 .rulings .count { color: var(--soft); font-size: 15px; }
+.case-rulings h3 { margin: 14px 0 6px; font-size: 16px; font-weight: 600; }
+.case-rulings .rows .ruling { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
+.case-rulings h3::first-letter { text-transform: uppercase; }
+.case-rulings .when { min-height: 44px; }
+.case-rulings > .soft { margin-top: 10px; }
 .files, .hits, .contents { display: grid; gap: 10px; }
 .files > li, .hits > li { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .files button { width: 100%; min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; }

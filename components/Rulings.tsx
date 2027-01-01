@@ -6,7 +6,7 @@ import type { Unit } from '@/lib/find';
 import { niceDate } from '@/lib/format';
 import { getLang, tr, trn } from '@/lib/i18n';
 import { copyText, Library, marks, pack, read, type Block, type Book, type Hit } from '@/lib/rulings';
-import type { RulingFile } from '@/lib/types';
+import type { Case, RulingFile } from '@/lib/types';
 import { newKey } from './Forms';
 import { Mic } from './Mic';
 import { Icon } from './ui';
@@ -235,6 +235,73 @@ export function Rulings({ doc, at, changed, say, onRead, onDelete, onAsk, onAske
         </>
       )}
     </div>
+  );
+}
+
+type Found = { name: string; hits: Hit[]; total: number; units: Unit[]; loose: boolean };
+
+/**
+ * His own rulings for a case. The AI only names the points of law, from the purpose and the description.
+ * What is shown comes out of his Word files, so no citation here can be made up.
+ */
+export function CaseRulings({ item: c, changed, onRead, onAll }: { item: Case; changed: number; onRead: (doc: number, at?: number) => void; onAll: () => void }) {
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [problem, setProblem] = useState('');
+  const [turn, setTurn] = useState(0);
+  const lang = getLang();
+  const facts = [c.name, c.clientName, c.description, c.caseNo, c.court, ...c.hearings.map((h) => h.date + h.closed + h.purpose + h.court)].join('|');
+  useEffect(() => {
+    const stop = new AbortController();
+    setFound(null);
+    setProblem('');
+    (async () => {
+      try {
+        const r = await fetch(`/api/topics?case=${c.id}`, { method: 'POST', signal: stop.signal });
+        const answer = await r.json() as { ok: true; topics: { en: string; hi: string }[] } | { ok: false; error: string };
+        if (!answer.ok) { if (!stop.signal.aborted) setProblem(tr(answer.error)); return; }
+        if (answer.topics.length) await load();
+        if (stop.signal.aborted) return;
+        const seen = new Set<string>();
+        const list: Found[] = [];
+        for (const t of answer.topics) {
+          const ways = (lang === 'hi' ? [t.hi, t.en] : [t.en, t.hi]).filter(Boolean);
+          // The nearest ones are not good enough here. Every word has to be there.
+          const way = ways.map((w) => ({ w, ...library.search(w) })).find((x) => x.all && x.hits.length);
+          const hits = way?.hits.filter((h) => !seen.has(`${h.book.id}-${h.block}`)).slice(0, 3) ?? [];
+          if (!way || !hits.length) continue;
+          for (const h of hits) seen.add(`${h.book.id}-${h.block}`);
+          list.push({ name: way.w, hits, total: way.hits.length, units: way.units, loose: way.loose });
+        }
+        setFound(list);
+      } catch {
+        if (!stop.signal.aborted) setProblem(tr('The rulings could not be loaded. Check the internet connection.'));
+      }
+    })();
+    return () => stop.abort();
+  }, [c.id, facts, changed, turn, lang]);
+
+  return (
+    <section className="block case-rulings">
+      <h2>{tr('Rulings for this case')}</h2>
+      {problem ? (
+        <p className="nothing">{problem} <button className="when" onClick={() => setTurn(turn + 1)}>{tr('Try again')}</button></p>
+      ) : !found ? <p className="nothing" role="status">{tr('Looking in your rulings…')}</p>
+        : !found.length ? <p className="nothing">{tr('No ruling in your files fits this case.')}</p>
+          : found.map((f) => (
+            <div key={f.name}>
+              <h3>{f.name}</h3>
+              <ul className="rows">
+                {f.hits.map((h) => (
+                  <li key={`${h.book.id}-${h.block}`}><button onClick={() => { last = { query: f.name, book: 0 }; onRead(h.book.id, h.block); }}>
+                    <span className="ruling"><Lines block={h.book.blocks[h.block]} units={f.units} loose={f.loose} /></span><Icon name="forward" size={18} />
+                  </button></li>
+                ))}
+              </ul>
+              {f.total > f.hits.length && <button className="when" onClick={() => { last = { query: f.name, book: 0 }; onAll(); }}>{tr('See all {0}', f.total)}</button>}
+            </div>
+          ))}
+      <p className="soft">{c.description ? '' : `${tr('Write what the case is about in its description, and the rulings fit better.')} `}{tr('AI chose the points. The rulings are from your own files. Check them before use.')}</p>
+    </section>
   );
 }
 

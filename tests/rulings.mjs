@@ -1,6 +1,7 @@
 // Rulings, voice, languages and colours, in Chrome at iPhone size on a throwaway local database.
 // Run `npm run build` first. Set SHOTS to a folder to keep screenshots.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -91,9 +92,21 @@ const RULINGS = [
   check('one court needs no heading', courtPages([{ list: Array(46).fill(0) }]).map((s) => s.length).join() === '45,1');
 }
 
+// Stands in for the AI
+const told = [];
+let aiSays = 200;
+const ai = createServer((q, r) => {
+  let text = '';
+  q.on('data', (d) => (text += d)).on('end', () => {
+    told.push({ key: q.headers.authorization, ...JSON.parse(text) });
+    r.writeHead(aiSays, { 'Content-Type': 'application/json' });
+    r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ topics: [{ en: 'adverse possession', hi: 'प्रतिकूल कब्जा' }, { en: 'aeroplane', hi: 'हवाई जहाज' }, { en: 'permanent injunction', hi: 'स्थाई निषेधाज्ञा' }] }) } }] }));
+  });
+}).listen(3299);
+
 const db = mkdtempSync(join(tmpdir(), 'case-diary-'));
 const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', PORT], {
-  env: { ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: join(db, 'db'), DEMO_DATA: '1', APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Ankur', BLOB_STORE_ID: '', BLOB_READ_WRITE_TOKEN: '', ECOURTS_API_KEY: '' },
+  env: { ...process.env, DATABASE_URL: '', LOCAL_DB_DIR: join(db, 'db'), DEMO_DATA: '1', APP_PIN: '482915', SESSION_SECRET: 'x'.repeat(40), OWNER_NAME: 'Ankur', BLOB_STORE_ID: '', BLOB_READ_WRITE_TOKEN: '', ECOURTS_API_KEY: '', GROQ_API_KEY: 'made-up', GROQ_API_URL: 'http://localhost:3299', GROQ_MODEL: '' },
 });
 let log = '';
 server.stdout.on('data', (d) => (log += d));
@@ -246,6 +259,31 @@ try {
   await choose(second);
   check('the latest file can be added after that', await sees('added, 2 rulings') && (await page.$$('.files li')).length === 1);
 
+  // His rulings on the page of a case
+  {
+    await page.goto(URL + '/');
+    aiSays = 429;
+    await tap('Sharma Property Dispute', '.ledger');
+    check('when the free limit is used up it says so', await sees('The free AI limit is used up for now.') && await fits());
+    aiSays = 200;
+    await tap('Try again', '.case-rulings');
+    await page.waitForSelector('.case-rulings h3');
+    const points = await page.$$eval('.case-rulings h3', (l) => l.map((e) => e.textContent));
+    check('a case shows his own rulings under each point, and no empty point', points.join('|') === 'adverse possession|permanent injunction' && (await page.$eval('.case-rulings', (e) => e.innerText)).includes('AIR 1901') && (await page.$eval('.case-rulings', (e) => e.innerText)).includes('निषेधाज्ञा') && await fits(), points.join('|'));
+    const sent = told.at(-1), words = sent.messages[1].content;
+    check('the AI hears the purpose and the matter, never a name', sent.key === 'Bearer made-up' && sent.model === 'openai/gpt-oss-120b' && words.includes('Arguments') && words.includes('boundary matter') && !/sharma/i.test(JSON.stringify(sent)), words);
+    await page.$eval('.case-rulings', (e) => e.scrollIntoView());
+    await shot('78-case-rulings');
+    await page.click('.case-rulings li button');
+    check('a ruling opens at its place', await page.waitForSelector('.block-text.at').then((e) => e.evaluate((x) => x.innerText.includes('AIR 1901')), () => false));
+    await page.goBack();
+    await page.waitForSelector('.case-rulings h3');
+    check('back returns to the case, and the AI is not asked again', (await page.$eval('.hero h1', (e) => e.textContent)) === 'Sharma Property Dispute' && told.length === 2, String(told.length));
+    check('the points are locked without PIN', (await fetch(URL + '/api/topics?case=1', { method: 'POST' })).status === 401);
+    await page.goto(URL + '/?tab=rulings');
+    await page.waitForSelector('.files li');
+  }
+
   const outside = await fetch(URL + '/api/rulings');
   const post = await fetch(URL + '/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' });
   check('rulings are locked without PIN', outside.status === 401 && post.status === 401 && (await fetch(URL + '/api/rulings/1')).status === 401);
@@ -265,8 +303,8 @@ try {
   await helper.goto(URL + '/?tab=rulings');
   await helper.waitForSelector('.tabbar');
   check('staff have no Rulings', !/Rulings/.test(await helper.evaluate(() => document.body.innerText)) && !(await helper.$('#word-file')) && (await helper.$eval('h1', (e) => e.textContent)) === 'Cases');
-  const asStaff = await helper.evaluate(async () => (await Promise.all([fetch('/api/rulings'), fetch('/api/rulings/1'), fetch('/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' })])).map((r) => r.status).join());
-  check('and the server refuses them', asStaff === '403,403,403', asStaff);
+  const asStaff = await helper.evaluate(async () => (await Promise.all([fetch('/api/rulings'), fetch('/api/topics?case=1', { method: 'POST' }), fetch('/api/rulings/1'), fetch('/api/rulings?name=x&key=00000000-0000-4000-8000-000000000000&entries=1', { method: 'POST', body: 'x' })])).map((r) => r.status).join());
+  check('and the server refuses them', asStaff === '403,403,403,403', asStaff);
   await helper.goto(URL + '/?tab=settings');
   check('staff choose language and colours too', await helper.waitForFunction(() => document.body.innerText.includes('Language and colours')).then(() => true, () => false));
   check('staff have no switch for it', !(await helper.$('#rulings-switch')));
@@ -564,7 +602,7 @@ try {
   if (process.env.SHOTS && browser) await (await browser.pages()).at(-1).screenshot({ path: process.env.SHOTS + '/stopped-rulings.png' });
 } finally {
   await browser?.close();
-  server.kill();
+  server.kill(); ai.close(); ai.closeAllConnections();
 }
 console.log(failed ? `${failed} failed` : 'All passed');
 process.exit(failed ? 1 : 0);

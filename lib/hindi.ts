@@ -295,6 +295,15 @@ Note saved⇒नोट सेव हो गया
 Write the note.⇒नोट लिखें।
 No note matches “{0}”.⇒“{0}” से कोई नोट नहीं मिला।
 Write anything rough here: a reminder, a point for arguments, a phone number.⇒यहां कुछ भी कच्चा लिखें: याद रखने की बात, बहस का बिंदु, फ़ोन नंबर।
+Rulings for this case⇒इस केस की रूलिंग
+Looking in your rulings…⇒आपकी रूलिंग में खोज रहे हैं…
+No ruling in your files fits this case.⇒आपकी फ़ाइलों में इस केस की कोई रूलिंग नहीं मिली।
+See all {0}⇒सभी {0} देखें
+Write what the case is about in its description, and the rulings fit better.⇒विवरण में लिखें कि केस किस बारे में है, तो रूलिंग और सही मिलेंगी।
+AI chose the points. The rulings are from your own files. Check them before use.⇒बिंदु AI ने चुने हैं। रूलिंग आपकी अपनी फ़ाइलों से हैं। इस्तेमाल से पहले जांच लें।
+The AI key does not work. Check GROQ_API_KEY in Vercel.⇒AI की काम नहीं कर रही। Vercel में GROQ_API_KEY जांचें।
+The free AI limit is used up for now. Try again later.⇒AI की मुफ़्त सीमा अभी पूरी हो गई है। बाद में कोशिश करें।
+The AI did not answer. Try again in a moment.⇒AI से जवाब नहीं आया। थोड़ी देर में फिर कोशिश करें।
 Rulings are hidden⇒रूलिंग छिपी हैं
 The Rulings tab on your screens. Staff never see it. Hiding deletes nothing.⇒आपकी स्क्रीन पर रूलिंग टैब। स्टाफ को यह कभी नहीं दिखता। छिपाने से कुछ हटता नहीं।
 Serial numbers are shown⇒क्रम संख्या दिख रही है

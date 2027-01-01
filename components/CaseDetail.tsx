@@ -9,8 +9,10 @@ import { hearingLink, statementLink } from '@/lib/share';
 import type { Case, CaseFile, Hearing, Payment } from '@/lib/types';
 import { HeroAmount, Icon, Meter, Money, ReceivedOf, Staff } from './ui';
 
-export function CaseDetail({ item: c, owner, canCheck, ...on }: {
+export function CaseDetail({ item: c, owner, rulings, canCheck, ...on }: {
   item: Case;
+  /** The rulings for this case, when the AI is set up */
+  rulings: React.ReactNode;
   /** The ecourtsindia.com key is in place */
   canCheck: boolean;
   owner: string;
@@ -214,6 +216,7 @@ export function CaseDetail({ item: c, owner, canCheck, ...on }: {
         )}
       </section>
 
+      {rulings}
       <section className="block">
         <div className="heading">
           <h2>{tr('Photos and papers')}</h2>

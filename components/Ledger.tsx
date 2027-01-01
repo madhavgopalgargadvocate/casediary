@@ -19,7 +19,7 @@ import { Diary, type DiaryFilter } from './Diary';
 import { Overview } from './Overview';
 import { DueList } from './DueList';
 import { Kacha, NoteSheet } from './Kacha';
-import { Rulings } from './Rulings';
+import { CaseRulings, Rulings } from './Rulings';
 import { datesFor, keepAlerts, Settings, usedBy } from './Settings';
 import { Confirm, CourtNos, Courts, HideAmounts, Icon, Purposes, Room, Staff } from './ui';
 
@@ -67,7 +67,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   initialPurposes: string[];
   initialStars: string[];
   initialNotes: Note[];
-  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean; showNotes: boolean };
+  profile: { role: Role; name: string; upi: string; autoCheck: boolean | null; staffOn: boolean | null; showSerial: boolean; showRulings: boolean; showNotes: boolean; ai: boolean };
   alertKey: string;
   /** Changes with every update of the app */
   version: string;
@@ -354,7 +354,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
 
       <main>
         {current ? (
-          <CaseDetail canCheck={autoCheck !== null}
+          <CaseDetail rulings={profile.ai && showRulings && <CaseRulings item={current} changed={rulingsChanged} onRead={read} onAll={() => { listScroll.current = window.scrollY; pushed.current = true; go('pushState', '/?tab=rulings'); window.scrollTo(0, 0); }} />} canCheck={autoCheck !== null}
             onCheck={async () => {
               const problem = await send(() => checkEcourts(current.id), () => say(tr('eCourts checked')));
               if (problem) say(problem);
