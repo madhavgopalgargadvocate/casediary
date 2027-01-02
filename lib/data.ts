@@ -99,9 +99,8 @@ export async function getSpellings(): Promise<[string, string][]> {
   return (await query('select word, hindi from spellings order by word')).map((r) => [r.word, r.hindi]);
 }
 
-/** The kacha diary. Empty for staff and while he has hidden it, so it does not reach the phone at all. */
-export async function getNotes(role: Role): Promise<Note[]> {
-  if (role !== 'owner') return [];
+/** The kacha diary, which staff can read too. Empty while he has hidden it, so it does not reach any phone at all. */
+export async function getNotes(): Promise<Note[]> {
   return (await query(`select id, note_date::text as date, body as text from notes
     where deleted_at is null and (select show_notes from settings where id=1) order by note_date desc, id desc`)) as Note[];
 }

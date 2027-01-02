@@ -16,7 +16,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Order of courts:** a serial number beside each court in Settings, never the same for two courts. The Diary, the print and the WhatsApp list follow it; courts without a number come after, A to Z.
 - **Cases by court:** the Cases tab lists the courts with how many cases each has. Open a court to see its cases, and print one court or all of them. Search and filters count here too.
 - **Due list:** in the Diary. Cases whose date has passed without a next date, court by court. Enter the next date there, or print the list with the next date left empty.
-- **Kacha diary:** rough notes by date in the Diary, with search and voice. Hide and show it with one button. Owner only.
+- **Kacha diary:** rough notes by date in the Diary, with search and voice. Hide and show it with one button. Staff can read the notes, not write or change them.
 - **Rulings for a case (optional, free Groq key):** each case shows rulings from his own files. The AI only names the points of law from the purpose, court, case type and description; names, phone numbers and case numbers are left out. To turn it on, add `GROQ_API_KEY` in Vercel for Production and redeploy. `GROQ_MODEL` changes the model (`openai/gpt-oss-120b`).
 - **Purposes:** a list in Settings to choose from in every case and court date, starting with the usual ones. Star the important ones: a day with 4 of them turns orange in the Diary, with 5 red, and the app asks before one more is added.
 - **Import from the eCourts app (free):** reads the file made by Export in the official eCourts Services app (`myCases.txt`), adds the cases, and on later imports brings their new dates. Owner only.

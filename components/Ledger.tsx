@@ -326,7 +326,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
   // The plus button adds what the screen is about.
   function add() {
     if (tab === 'rulings') document.getElementById('word-file')?.click();
-    else if (tab === 'diary' && view === 'kacha') setOpen({ sheet: 'note' });
+    else if (tab === 'diary' && view === 'kacha' && !staff) setOpen({ sheet: 'note' });
     else if (tab === 'diary' && cases.length) setOpen({ sheet: 'hearing', day: diaryDay ?? undefined });
     else setOpen({ sheet: 'case' });
   }
@@ -401,7 +401,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
           {view === 'due' ? (
             <DueList cases={cases} send={send} onOpen={openCase} onNext={(next) => say(tr('Next date {0}', longDate(next)))} onClose={(of, item) => setOpen({ sheet: 'close', of, item })} />
           ) : view === 'kacha' ? (
-            <Kacha notes={notes} onNote={(note) => setOpen({ sheet: 'note', note })} onHide={() => showKacha(false)} />
+            <Kacha notes={notes} staff={staff} onNote={(note) => setOpen({ sheet: 'note', note })} onHide={() => showKacha(false)} />
           ) : <Diary cases={cases} filter={diaryFilter} onFilter={setDiaryFilter} picked={diaryDay} send={send} onPick={setDiaryDay} onOpen={openCase} onAdd={add}
             say={say}
             onNext={(next) => say(tr('Next date {0}', longDate(next)))}
@@ -427,7 +427,7 @@ export function Ledger({ lang, theme, initialSpellings, initial, initialCourts, 
           <button aria-current={tab === 'diary' ? 'page' : undefined} onClick={() => showTab('diary')}>
             <Icon name="diary" />{tr('Diary')}
           </button>
-          <button className="add" onClick={add} aria-label={tab === 'rulings' ? tr('Add Word file') : tab === 'diary' && view === 'kacha' ? tr('New note') : tab === 'diary' && cases.length ? tr('New court date') : tr('New case')}><Icon name="plus" size={28} /></button>
+          <button className="add" onClick={add} aria-label={tab === 'rulings' ? tr('Add Word file') : tab === 'diary' && view === 'kacha' && !staff ? tr('New note') : tab === 'diary' && cases.length ? tr('New court date') : tr('New case')}><Icon name="plus" size={28} /></button>
           {showRulings && <button aria-current={tab === 'rulings' ? 'page' : undefined} onClick={() => showTab('rulings')}>
             <Icon name="book" />{tr('Rulings')}
           </button>}

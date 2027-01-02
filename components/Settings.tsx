@@ -297,7 +297,7 @@ export function Settings({ spellings, onSpelling, lang, theme, showSerial, onSho
           <li>
             <div className="info">
               <b>{showNotes ? tr('Kacha diary is shown') : tr('Kacha diary is hidden')}</b>
-              <small>{tr('Your rough notes in the Diary. Staff never see them. Hiding deletes nothing.')}</small>
+              <small>{tr('Your rough notes in the Diary. Staff can read them, but not change them. Hiding hides them from staff too, and deletes nothing.')}</small>
             </div>
             <button className="chip" id="notes-switch" onClick={() => onShowNotes(!showNotes)}>{showNotes ? tr('Hide') : tr('Show')}</button>
           </li>

@@ -50,7 +50,7 @@ async function run(change?: () => Promise<number | void>, allow: Role = 'owner')
   if (role === 'staff' && allow !== 'staff') return { ok: false, error: 'This is not available for staff.' };
   try {
     const id = (await change?.()) ?? undefined;
-    const [cases, courts, purposes, stars, courtNos, notes] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars(), getCourtNos(), getNotes(role)]);
+    const [cases, courts, purposes, stars, courtNos, notes] = await Promise.all([casesFor(role), getCourts(), getPurposes(), getStars(), getCourtNos(), getNotes()]);
     return { ok: true, cases, courts, courtNos, purposes, stars, notes, id };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
@@ -574,7 +574,7 @@ export async function setShown(what: 'serial' | 'rulings' | 'notes', on: boolean
   return { ok: true };
 }
 
-/** A rough note of the kacha diary, a new one or a changed one */
+/** A rough note of the kacha diary, a new one or a changed one. Staff only read them. */
 export async function saveNote(input: { id?: number; key: string; text: string; date: string }) {
   return run(async () => {
     const values = [text(input.text, 10000), date(input.date)];

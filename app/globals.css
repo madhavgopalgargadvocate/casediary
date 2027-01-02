@@ -148,7 +148,8 @@ select {
 .on-cover :focus-visible { outline-color: #fff; }
 .due-filter { padding-top: 14px; padding-bottom: 0; }
 .due-heading { flex-wrap: wrap; }
-.notes button > span { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.notes li > p { padding: 12px 14px; }
+.notes li > p, .notes button > span { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .court-heading { padding: 0 var(--gap); flex-wrap: wrap; }
 .court-heading h2 { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .rows.courts { margin: 0 var(--gap); }

@@ -281,8 +281,10 @@ Kacha diary⇒कच्ची डायरी
 Kacha diary is shown⇒कच्ची डायरी दिख रही है
 Kacha diary is hidden⇒कच्ची डायरी छिपी है
 Kacha diary is hidden. Show it again in Settings.⇒कच्ची डायरी छिप गई। सेटिंग्स से फिर दिखाएं।
-Your rough notes in the Diary. Staff never see them. Hiding deletes nothing.⇒डायरी में आपके कच्चे नोट। स्टाफ को ये कभी नहीं दिखते। छिपाने से कुछ हटता नहीं।
-Only you see these notes. Staff never do.⇒ये नोट सिर्फ़ आपको दिखते हैं, स्टाफ को कभी नहीं।
+Your rough notes in the Diary. Staff can read them, but not change them. Hiding hides them from staff too, and deletes nothing.⇒डायरी में आपके कच्चे नोट। स्टाफ इन्हें पढ़ सकता है, बदल नहीं सकता। छिपाने पर ये स्टाफ को भी नहीं दिखते, और कुछ हटता नहीं।
+Staff can read these notes, but not change them.⇒स्टाफ ये नोट पढ़ सकता है, बदल नहीं सकता।
+You can read these notes. Only the owner can change them.⇒आप ये नोट पढ़ सकते हैं। इन्हें सिर्फ़ मालिक बदल सकते हैं।
+No notes yet.⇒अभी कोई नोट नहीं है।
 Search notes⇒नोट खोजें
 {0} note⇒{0} नोट
 {0} notes⇒{0} नोट

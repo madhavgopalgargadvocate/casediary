@@ -169,7 +169,7 @@ export async function getProfile(role: Role) {
     staffOn: owner && (row?.staffPin || /^\d{6}$/.test(process.env.STAFF_PIN ?? '')) ? !!row?.staffOn : null,
     showSerial: owner && !!row?.showSerial,
     showRulings: owner && row?.showRulings !== false,
-    showNotes: owner && row?.showNotes !== false,
+    showNotes: row?.showNotes !== false,
     /** The Groq key is in place */
     ai: owner && !!process.env.GROQ_API_KEY,
     /** Null until the ecourtsindia.com key is added */
