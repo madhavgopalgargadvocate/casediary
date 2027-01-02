@@ -430,6 +430,8 @@ Court (optional)⇒कोर्ट (ज़रूरी नहीं)
 Description (optional)⇒विवरण (ज़रूरी नहीं)
 Client and court details⇒मुवक्किल और कोर्ट की जानकारी
 Client name⇒मुवक्किल का नाम
+Name for no. {0}⇒नंबर {0} किसका है
+Enter the mobile number of {0}, or clear the name.⇒{0} का मोबाइल नंबर लिखें, या नाम हटा दें।
 Client mobile⇒मुवक्किल का मोबाइल
 WhatsApp messages use this number.⇒WhatsApp संदेश इसी नंबर पर जाते हैं।
 Second mobile (optional)⇒दूसरा मोबाइल (ज़रूरी नहीं)

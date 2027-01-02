@@ -35,6 +35,8 @@ export type Case = {
   /** Extra numbers. Messages use the first one. */
   mobile2: string;
   mobile3: string;
+  /** Whose numbers they are, in the same order. Empty or missing when not entered. */
+  mobileNames: string[];
   caseNo: string;
   /** Its own, or else the one of its latest court date */
   court: string;

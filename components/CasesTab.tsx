@@ -65,7 +65,7 @@ export function CasesTab({ active, cases, onOpen, onAdd, onImport }: { /** On th
   const on = [f.court, f.when, f.money].filter(Boolean).length;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = cases.filter((c) => {
-    const text = `${c.no || ''} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.caseNo} ${c.cnr} ${c.court}`;
+    const text = `${c.no || ''} ${c.name} ${c.description} ${c.clientName} ${c.mobile} ${c.mobile2} ${c.mobile3} ${c.mobileNames.join(' ')} ${c.caseNo} ${c.cnr} ${c.court}`;
     return inText(words, `${text} ${own(text)}`.toLowerCase()) && inCourt(c.court, f.court) && inTime(c) && inMoney(c);
   });
   if (f.sort) shown.sort(orders[f.sort]);

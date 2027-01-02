@@ -39,7 +39,7 @@ export async function getDeleted(): Promise<Deleted[]> {
 export async function getCases(): Promise<Case[]> {
   const [cases, payments, hearings, files] = await Promise.all([
     query(`select id, name, case_date::text as date, total_amount::float8 as total, description,
-                  promised_on::text as promised, client_name as "clientName", client_mobile as mobile, client_mobile2 as mobile2, client_mobile3 as mobile3,
+                  promised_on::text as promised, client_name as "clientName", client_mobile as mobile, client_mobile2 as mobile2, client_mobile3 as mobile3, mobile_names as "mobileNames",
                   case_no as "caseNo", court, cnr, ecourts_next::text as "ecourtsNext",
                   (ecourts_checked_at at time zone 'Asia/Kolkata')::date::text as "ecourtsOn",
                   ecourts_purpose as "ecourtsPurpose", ecourts_status as "ecourtsStatus", ecourts_note as "ecourtsNote"

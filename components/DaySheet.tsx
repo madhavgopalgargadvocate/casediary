@@ -170,7 +170,7 @@ function Row({ e: { c, h, next, last }, cases, send, say, onOpen, onClose }: Row
       </div>
       <div className="cell c-last"><span className="cap">{tr('Last date')}</span><span>{dayMonth(last) ?? '–'}</span></div>
       <div className="cell c-contact">
-        <span className="cap">{tr('Contact no.')}</span>
+        <span className="cap">{tr('Contact no.')}{c.mobileNames[0] && ` (${own(c.mobileNames[0])})`}</span>
         <TextCell label={tr('Contact no.: {0}', own(c.name))} value={showMobile(c.mobile)} tel save={mobile} />
       </div>
 

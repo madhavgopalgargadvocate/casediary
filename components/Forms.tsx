@@ -211,6 +211,7 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
   const [mobile, setMobile] = useState(item ? showMobile(item.mobile) : '');
   const [mobile2, setMobile2] = useState(item ? showMobile(item.mobile2) : '');
   const [mobile3, setMobile3] = useState(item ? showMobile(item.mobile3) : '');
+  const [mobileNames, setMobileNames] = useState(() => [0, 1, 2].map((i) => item?.mobileNames[i] ?? ''));
   const [caseNo, setCaseNo] = useState(item?.caseNo ?? '');
   const [cnr, setCnr] = useState(item?.cnr ?? '');
   // The coming court date of a saved case, whose purpose can be set here too
@@ -262,8 +263,10 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
     const later = !total.trim();
     if (!later && !(parseAmount(total) > 0)) return tr('Check the total amount, or leave it empty.');
     if (!date) return tr('Choose a date.');
+    const alone = [mobile, mobile2, mobile3].findIndex((m, i) => !m.trim() && mobileNames[i].trim());
+    if (alone >= 0) return tr('Enter the mobile number of {0}, or clear the name.', mobileNames[alone].trim());
     if (!(await hasRoom())) return '';
-    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, caseNo, cnr, court,
+    return p.send(() => saveCase({ id: item?.id, key, name, date, total: later ? null : parseAmount(total), description, clientName, mobile, mobile2, mobile3, mobileNames, caseNo, cnr, court,
       ...(item
         ? purposeDay && purpose.trim() !== (coming?.purpose ?? '') && { purpose, purposeDay }
         : { listed, purpose: listed ? purpose : '', given: fromCourt && purpose === filled?.purpose }) }), onSaved);
@@ -306,15 +309,17 @@ export function CaseSheet({ item, more, finder, onSaved, ...p }: Common & {
         <Field label={tr('Client name')} hint={asHindi(clientName)}>
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
         </Field>
-        <Field label={tr('Client mobile')} hint={tr('WhatsApp messages use this number.')}>
-          <input type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={30} autoComplete="off" />
-        </Field>
-        <Field label={tr('Second mobile (optional)')}>
-          <input type="tel" inputMode="tel" value={mobile2} onChange={(e) => setMobile2(e.target.value)} maxLength={30} autoComplete="off" />
-        </Field>
-        <Field label={tr('Third mobile (optional)')}>
-          <input type="tel" inputMode="tel" value={mobile3} onChange={(e) => setMobile3(e.target.value)} maxLength={30} autoComplete="off" />
-        </Field>
+        {([['Client mobile', mobile, setMobile], ['Second mobile (optional)', mobile2, setMobile2], ['Third mobile (optional)', mobile3, setMobile3]] as const).map(([label, number, setNumber], i) => (
+          <div className="phone" key={label}>
+            <Field label={tr(label)} hint={!i && tr('WhatsApp messages use this number.')}>
+              <input type="tel" inputMode="tel" value={number} onChange={(e) => setNumber(e.target.value)} maxLength={30} autoComplete="off" />
+            </Field>
+            <Field label={tr('Name for no. {0}', i + 1)} hint={asHindi(mobileNames[i])}>
+              <input value={mobileNames[i]} onChange={(e) => setMobileNames(mobileNames.map((n, k) => (k === i ? e.target.value : n)))} maxLength={60}
+                autoComplete="off" autoCapitalize="words" enterKeyHint="done" />
+            </Field>
+          </div>
+        ))}
         <Field label={tr('Case no.')}>
           <input value={caseNo} onChange={(e) => setCaseNo(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
         </Field>

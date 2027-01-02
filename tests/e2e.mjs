@@ -1492,13 +1492,23 @@ try {
   check('a wrong second mobile is refused', await sees('Check the second mobile number.'));
   await setIn('Client mobile', '');
   await setIn('Second mobile (optional)', '94657 12345');
+  await setIn('Name for no. 1', 'Nobody');
+  await tap('Save', 'dialog');
+  check('a name without a number is asked about', await sees('Enter the mobile number of Nobody, or clear the name.'));
+  await setIn('Name for no. 1', '');
+  await setIn('Name for no. 2', 'Ramesh');
   await setIn('Third mobile (optional)', '+91 94657 12346');
+  await setIn('Name for no. 3', 'Sunita Devi, his sister');
+  await (await field('Name for no. 1')).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await shot('43-mobile-names');
   await tap('Save', 'dialog');
   await sees('Case saved');
   await tap('Edit', 'header');
   await page.waitForSelector('dialog');
   const kept = await Promise.all(['Client mobile', 'Second mobile (optional)', 'Third mobile (optional)'].map(async (l) => (await field(l)).evaluate((e) => e.value)));
   check('an empty first mobile is filled from the next', kept.join() === '94657 12345,94657 12346,', kept.join());
+  const names = await Promise.all([1, 2, 3].map(async (n) => (await field(`Name for no. ${n}`)).evaluate((e) => e.value)));
+  check('each name moves up with its number', names.join('|') === 'Ramesh|Sunita Devi, his sister|', names.join('|'));
   await setIn('Third mobile (optional)', '9465712347');
   await tap('Save', 'dialog');
   await sees('94657 12347');
@@ -1506,6 +1516,8 @@ try {
   const calls = await page.$$eval('a[href^="tel:"]', (l) => l.map((a) => a.getAttribute('href')));
   const chats = await page.$$eval('a[href^="https://wa.me/9194657"]', (l) => l.map((a) => a.getAttribute('href')));
   check('each of three mobiles has Call and Chat', calls.join() === 'tel:+919465712345,tel:+919465712346,tel:+919465712347' && ['5', '6', '7'].every((n) => chats.includes(`https://wa.me/91946571234${n}`)), `${calls} ${chats}`);
+  check('the name stands in brackets after its number', (await page.$$eval('.row-chips .number', (l) => l.map((e) => e.textContent))).join('|') === '94657 12345 (Ramesh)|94657 12346 (Sunita Devi, his sister)|94657 12347');
+  check('the names are in the Excel file', await page.evaluate(async () => (await (await fetch('/api/export')).text()).includes('94657 12345 (Ramesh)')));
   await page.$eval('a[href^="tel:"]', (e) => e.scrollIntoView({ block: 'center' }));
   await shot('43-mobiles');
   const roomy = [];
@@ -1515,6 +1527,10 @@ try {
   await page.type('.search input', '9465712347');
   await page.waitForFunction(() => document.querySelectorAll('.ledger li').length === 1);
   check('search finds the third mobile', (await body()).includes('Sharma Property Dispute'));
+  await page.$eval('.search input', (e) => e.select());
+  await page.type('.search input', 'sunita devi');
+  await page.waitForFunction(() => document.querySelectorAll('.ledger li').length === 1);
+  check('and a name of a number', (await body()).includes('Sharma Property Dispute'));
   }
 
   // The day as on paper, every box changed in place, and the paper itself

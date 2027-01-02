@@ -16,7 +16,7 @@ const KINDS = /\b(?:state|union of india|bank|finance|insurance|municipal\w*|nag
 
 /** What the AI is told: never a name, a phone number or a case number. */
 function facts(c: Record<string, any>) {
-  const names = new Set(`${c.name} ${c.client}`.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length > 2));
+  const names = new Set(`${c.name} ${c.client} ${c.contacts}`.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length > 2));
   const about = String(c.description)
     .replace(/\S+@\S+/g, ' ')
     .replace(/\d[\d\s/-]{4,}\d/g, ' ')
@@ -69,7 +69,7 @@ async function ask(about: string): Promise<Topic[]> {
 /** The points for a case. Kept until its purpose or facts change, so opening it again asks nobody. Null when there is no such case. */
 export async function topicsFor(id: number): Promise<Topic[] | null> {
   const [c] = await query(
-    `select c.name, c.client_name as client, c.description, c.case_no as no, coalesce(nullif(c.court,''), h.court, '') as court, coalesce(h.purpose,'') as purpose, t.asked, t.topics
+    `select c.name, c.client_name as client, c.mobile_names::text as contacts, c.description, c.case_no as no, coalesce(nullif(c.court,''), h.court, '') as court, coalesce(h.purpose,'') as purpose, t.asked, t.topics
      from cases c
      left join lateral (select court, purpose from hearings where case_id=c.id and deleted_at is null
        order by (not closed and hearing_date >= $2::date) desc, case when not closed and hearing_date >= $2::date then hearing_date end, hearing_date desc limit 1) h on true

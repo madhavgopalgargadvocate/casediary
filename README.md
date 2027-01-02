@@ -8,7 +8,7 @@ A phone-first app to track cases, part payments and what is still pending.
 - **Promised date:** set the day a client promised to pay. Late promises and the next 7 days show in Overview.
   **Add to iPhone Calendar** creates an event at 10:00 am India time on that day.
 - **Diary:** court dates on a month calendar, dates still to be updated, and the chosen day as a table with the columns of the printed page. Court, purpose, next date and contact number are changed right in it.
-- **Client and court:** client mobile (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
+- **Client and court:** up to three mobiles, each with the name of whose it is (call, WhatsApp in his chat), case no. and CNR, with the official eCourts SMS service.
 - **Photos and papers:** photos are made smaller on the phone, PDFs up to 4 MB. Kept in private Vercel Blob storage.
 - **UPI QR and receipts:** a payment QR code for any amount, and a WhatsApp receipt for each payment.
 - **All cases at once (needs the ecourtsindia.com key):** finds every case of an advocate by name, state and district, a hundred per search, and adds the ticked ones.

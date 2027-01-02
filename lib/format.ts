@@ -53,6 +53,9 @@ export function cleanMobile(text: string) {
 export const showMobile = (m: string) =>
   /^91\d{10}$/.test(m) ? `${m.slice(2, 7)} ${m.slice(7)}` : m && `+${m}`;
 
+/** "98765 43210 (Ramesh)" */
+export const withName = (number: string, name = '') => (number && name ? `${number} (${name})` : number);
+
 /** Upper case without spaces or dashes. Null when it is not 16 letters and digits. */
 export function cleanCnr(text: string) {
   const cnr = text.replace(/[\s-]/g, '').toUpperCase();

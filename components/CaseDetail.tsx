@@ -4,7 +4,7 @@ import { own } from '@/lib/names';
 import { tr } from '@/lib/i18n';
 import { useContext, useState } from 'react';
 import { ECOURTS_SITE, smsLink } from '@/lib/ecourts';
-import { fileSize, longDate, niceDate, promiseWhen, showMobile, today } from '@/lib/format';
+import { fileSize, longDate, niceDate, promiseWhen, showMobile, today, withName } from '@/lib/format';
 import { hearingLink, statementLink } from '@/lib/share';
 import type { Case, CaseFile, Hearing, Payment } from '@/lib/types';
 import { HeroAmount, Icon, Meter, Money, ReceivedOf, Staff } from './ui';
@@ -100,12 +100,12 @@ export function CaseDetail({ item: c, owner, rulings, canCheck, ...on }: {
               {(c.clientName || c.mobile) && (
                 <li>
                   <button onClick={on.onEditDetails}>
-                    <span><b>{own(c.clientName) || tr('Client')}</b>{mobiles.length < 2 && <small>{showMobile(c.mobile) || tr('Mobile not added')}</small>}</span>
+                    <span><b>{own(c.clientName) || tr('Client')}</b>{mobiles.length < 2 && <small>{withName(showMobile(c.mobile), own(c.mobileNames[0] ?? '')) || tr('Mobile not added')}</small>}</span>
                     <span className="end"><Icon name="edit" size={18} /></span>
                   </button>
-                  {mobiles.map((m) => (
+                  {mobiles.map((m, i) => (
                     <div key={m} className="chips row-chips">
-                      {mobiles.length > 1 && <span className="number">{showMobile(m)}</span>}
+                      {mobiles.length > 1 && <span className="number"><span>{showMobile(m)}</span>{c.mobileNames[i] && ` (${own(c.mobileNames[i])})`}</span>}
                       <a className="chip" href={`tel:+${m}`}><Icon name="phone" size={18} />{tr('Call')}</a>
                       <a className="chip" href={`https://wa.me/${m}`} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />{tr('Chat')}</a>
                     </div>

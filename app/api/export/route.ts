@@ -1,6 +1,6 @@
 import { isOwner } from '@/lib/auth';
 import { getCases } from '@/lib/data';
-import { showMobile, today } from '@/lib/format';
+import { showMobile, today, withName } from '@/lib/format';
 import type { Case } from '@/lib/types';
 
 // Quotes every cell, and stops Excel from running text that looks like a formula.
@@ -23,7 +23,7 @@ function payments(cases: Case[]) {
   for (const c of [...cases].reverse()) {
     const start = [c.no, c.name, c.date, c.total || '', c.received, c.total ? c.pending : '', c.description, c.promised ?? ''];
     const payments = [...c.payments].reverse();
-    const client = [c.clientName, showMobile(c.mobile), showMobile(c.mobile2), showMobile(c.mobile3), c.caseNo, c.cnr];
+    const client = [c.clientName, ...[c.mobile, c.mobile2, c.mobile3].map((m, i) => withName(showMobile(m), c.mobileNames[i])), c.caseNo, c.cnr];
     if (!payments.length) rows.push([...start, '', '', '', ...client]);
     // Case totals sit on the first line only, so adding up a column in Excel stays correct.
     payments.forEach((p, i) =>

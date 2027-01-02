@@ -165,13 +165,17 @@ export async function removeCourt(name: string) {
 }
 
 type CaseInput = { id?: number; key: string; name: string; date: string; /** Null when it is not known yet */ total: number | null;
-  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; caseNo: string; cnr: string; court: string;
+  description: string; clientName: string; mobile: string; mobile2: string; mobile3: string; mobileNames?: string[]; caseNo: string; cnr: string; court: string;
   /** For a new case with a purpose or filled in from eCourts: its date is a court date, even when that is today */
   listed?: boolean; purpose?: string;
   /** The purpose came from eCourts and was not changed, so it stays off his own list */
   given?: boolean;
   /** For a saved case: the court date that gets the purpose. Missing when the purpose was not changed. */
   purposeDay?: string };
+
+/** The name of each number, in the order the numbers are kept */
+const namesOf = (kept: string[], numbers: string[], names: unknown[]) =>
+  kept.map((n) => numbers.map((m, i) => (m === n ? text(names[i], 60).replace(/\s+/g, ' ') : '')).find(Boolean) ?? '');
 
 export async function saveCase(input: CaseInput) {
   return run(async () => {
@@ -183,7 +187,10 @@ export async function saveCase(input: CaseInput) {
       return clean;
     });
     // No gaps and no repeats, so the first number is always there to print and to message.
-    const [mobile = '', mobile2 = '', mobile3 = ''] = [...new Set(typed.filter(Boolean))];
+    const numbers = [...new Set(typed.filter(Boolean))];
+    const [mobile = '', mobile2 = '', mobile3 = ''] = numbers;
+    // A name goes where its number goes. Missing only from an app left open since before an update.
+    const names = Array.isArray(input.mobileNames) ? JSON.stringify(namesOf(numbers, typed, input.mobileNames)) : null;
     const cnr = cleanCnr(text(input.cnr, 40));
     if (cnr === null) throw new Invalid('Check the CNR number. It has 16 letters and digits.');
     const staff = (await getRole()) !== 'owner';
@@ -206,7 +213,7 @@ export async function saveCase(input: CaseInput) {
            ), saved as (
              update cases set name=$1, case_date=$2::date, total_amount=coalesce($3::numeric, total_amount),
                description=coalesce($4::text, description),
-               client_name=$5, client_mobile=$6, client_mobile2=$11, client_mobile3=$12, court=coalesce($13::text, court), case_no=$7, cnr=$8,
+               client_name=$5, client_mobile=$6, client_mobile2=$11, client_mobile3=$12, mobile_names=coalesce($14::jsonb, mobile_names), court=coalesce($13::text, court), case_no=$7, cnr=$8,
                ecourts_checked_at=case when cnr=$8 then ecourts_checked_at end,
                ecourts_next=case when cnr=$8 then ecourts_next end,
                ecourts_purpose=case when cnr=$8 then ecourts_purpose else '' end,
@@ -227,7 +234,7 @@ export async function saveCase(input: CaseInput) {
              select gen_random_uuid(), id, $2::date, coalesce($13::text, ''), 'case' from wanted where entry and not exists (select 1 from followed)
            )
            select id from saved`,
-          [...values, whole(input.id), now, mobile2, mobile3, court],
+          [...values, whole(input.id), now, mobile2, mobile3, court, names],
         ),
       );
       // Its coming dates go along to the new court, unless one was set apart.
@@ -262,8 +269,8 @@ export async function saveCase(input: CaseInput) {
     return found(
       await query(
         `with made as (
-           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key, client_mobile2, client_mobile3, court)
-           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid,$11,$12,coalesce($13::text, ''))
+           insert into cases (name, case_date, total_amount, description, client_name, client_mobile, case_no, cnr, client_key, client_mobile2, client_mobile3, court, mobile_names)
+           values ($1,$2::date,coalesce($3::numeric, 0),coalesce($4::text, ''),$5,$6,$7,$8,$9::uuid,$11,$12,coalesce($13::text, ''),coalesce($15::jsonb, '[]'))
            on conflict (client_key) do update set client_key=excluded.client_key returning id
          ), added as (
            insert into hearings (client_key, case_id, hearing_date, court, source, purpose)
@@ -272,7 +279,7 @@ export async function saveCase(input: CaseInput) {
          )
          select id from made`,
         [...values, k, input.listed === true ? addDays(now, -1) : now, mobile2, mobile3, court,
-          await purposeName(input.purpose, input.given === true ? text(input.purpose, 200).replace(/\s+/g, ' ') : '')],
+          await purposeName(input.purpose, input.given === true ? text(input.purpose, 200).replace(/\s+/g, ' ') : ''), names],
       ),
     );
   }, 'staff');
@@ -373,11 +380,13 @@ export async function saveMobile(caseId: number, typed: string) {
   return run(async () => {
     const mobile = cleanMobile(text(typed, 30));
     if (mobile === null) throw new Invalid('Check the mobile number. It needs 10 digits.');
-    const [old] = await query('select client_mobile2 as b, client_mobile3 as c from cases where id=$1 and deleted_at is null', [whole(caseId)]);
+    const [old] = await query('select client_mobile2 as b, client_mobile3 as c, mobile_names as names from cases where id=$1 and deleted_at is null', [whole(caseId)]);
     if (!old) throw new Invalid('That entry no longer exists.');
     // As in the case form: no gaps and no repeats
-    const [first = '', second = '', third = ''] = [...new Set([mobile, old.b, old.c].filter(Boolean))];
-    found(await query('update cases set client_mobile=$1, client_mobile2=$2, client_mobile3=$3 where id=$4 and deleted_at is null returning id', [first, second, third, caseId]));
+    const typedNow = [mobile, old.b, old.c];
+    const numbers = [...new Set(typedNow.filter(Boolean))];
+    const [first = '', second = '', third = ''] = numbers;
+    found(await query('update cases set client_mobile=$1, client_mobile2=$2, client_mobile3=$3, mobile_names=$5::jsonb where id=$4 and deleted_at is null returning id', [first, second, third, caseId, JSON.stringify(namesOf(numbers, typedNow, old.names))]));
   }, 'staff');
 }
 
